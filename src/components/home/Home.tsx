@@ -28,7 +28,7 @@ export function Home(p: HomeProps) {
       <Hero cards={p.hero} proof={p.proof} fromPrice={p.fromPrice} next={p.occasions[0] ? { name: p.occasions[0].name, when: p.occasions[0].when } : null} />
       <Unbox />
       {hasShelf && <Collection chapters={p.chapters} boxes={p.shelved} />}
-      <Builder styles={p.styles} items={p.items} occasions={p.occasionNames} boxes={p.boxes} starter={p.starter} wa={p.wa} waDisplay={p.waDisplay} />
+      <Builder styles={p.styles} items={p.items} occasions={p.occasionNames} boxes={p.boxes} starter={p.starter} />
       {hasYear && <YearDial occasions={p.occasions} boxes={p.boxes} today={p.today} />}
       {p.abroad && <Abroad wa={p.wa} />}
       <Journey wa={p.wa} waDisplay={p.waDisplay} instagram={p.instagram} igHandle={p.igHandle} facebook={p.facebook} hours={p.hours} payLine={p.payLine} proof={p.proof} areas={p.areas} quotes={p.quotes} />

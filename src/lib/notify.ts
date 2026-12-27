@@ -152,12 +152,37 @@ async function sendPush(s: Settings, to: string, title: string, body: string) {
   }
 }
 
+/** Meta rejects template values that contain line breaks, tabs or runs of spaces. */
+const templateValue = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, 900);
+
+/**
+ * WhatsApp Cloud API. Alerts start the conversation, so Meta only accepts an approved template: one with a
+ * single {{1}}, which gets our message text. Meta bills each delivered template to the store's Meta account.
+ */
+async function sendWhatsApp(s: Settings, to: string, body: string) {
+  const w = s.notifications.whatsapp;
+  if (!w.cloudApiToken || !w.phoneNumberId || !w.template) throw new Error("WhatsApp Cloud API is not set up");
+  const r = await fetch(`https://graph.facebook.com/v27.0/${encodeURIComponent(w.phoneNumberId)}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${w.cloudApiToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp", to: lkPhone(to), type: "template",
+      template: { name: w.template, language: { code: w.language || "en" }, components: [{ type: "body", parameters: [{ type: "text", text: templateValue(body) }] }] },
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!r.ok) {
+    const j = (await r.json().catch(() => ({}))) as { error?: { message?: string; code?: number } };
+    throw new Error(`WhatsApp: ${j.error?.message ?? `HTTP ${r.status}`}${j.error?.code ? ` (code ${j.error.code})` : ""}`.slice(0, 300));
+  }
+}
+
 export async function sendNow(channel: string, to: string, subject: string, body: string) {
   const s = await getSettings();
   if (channel === "EMAIL") return sendEmail(s, to, subject, body);
   if (channel === "SMS") return sendSms(s, to, body);
   if (channel === "PUSH") return sendPush(s, to, subject, body);
-  if (channel === "WHATSAPP") throw new Error("Automatic WhatsApp needs the Cloud API (phase 2). Use the click-to-send button on the order.");
+  if (channel === "WHATSAPP") return sendWhatsApp(s, to, body);
 }
 
 /** Drain the queue. Called by cron every minute. */

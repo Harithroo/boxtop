@@ -20,12 +20,12 @@ export default async function Notifications() {
   return (
     <div className="space-y-5">
       <h1 className="h1">Notifications</h1>
-      <p className="hint max-w-2xl">Choose which messages go out on which channel. Several at once is fine. Messages queue and send every minute, so a failed SMS never blocks an order. Automatic WhatsApp needs the WhatsApp Cloud API (phase 2); until then use the &ldquo;Send update on WhatsApp&rdquo; button on each order.</p>
+      <p className="hint max-w-2xl">Choose which messages go out on which channel. Several at once is fine. Messages queue and send every minute, so a failed SMS never blocks an order. WhatsApp alerts go to you only and need the WhatsApp section below filled in. To message a customer, use the &ldquo;Send update on WhatsApp&rdquo; button on their order.</p>
       <SForm action={saveNotifications}>
         <section className="card p-5">
           <div className="grid gap-3 sm:grid-cols-2">
             <div><label className="label">Owner email (alerts)</label><input name="ownerEmail" type="email" defaultValue={n.ownerEmail} className="input" /></div>
-            <div><label className="label">Owner mobile (SMS alerts)</label><input name="ownerPhone" defaultValue={n.ownerPhone} className="input" /></div>
+            <div><label className="label">Owner mobile (SMS and WhatsApp alerts)</label><input name="ownerPhone" defaultValue={n.ownerPhone} className="input" /></div>
           </div>
         </section>
         <section className="card overflow-x-auto p-5">
@@ -39,7 +39,7 @@ export default async function Notifications() {
                   {(["owner", "customer"] as const).map((aud) => aud === "owner" && ev === "reminder" ? <td key={aud} className="py-2"><span className="hint">–</span></td> : (
                     <td key={aud} className="py-2">
                       {aud === "customer" && !CUSTOMER_EVENTS.includes(ev) ? <span className="hint">–</span> : (
-                        <div className="flex flex-wrap gap-3">{CHANNELS.filter((c) => !(c === "whatsapp")).map((c) => (
+                        <div className="flex flex-wrap gap-3">{CHANNELS.filter((c) => c !== "whatsapp" || aud === "owner").map((c) => (
                           <label key={c} className="flex items-center gap-1"><input type="checkbox" name={`${ev}.${aud}.${c}`} defaultChecked={n.events[ev][aud].includes(c)} />{LABEL[c]}</label>
                         ))}</div>
                       )}
@@ -72,6 +72,14 @@ export default async function Notifications() {
           <div><label className="label">User ID (Notify.lk)</label><input name="smsUserId" defaultValue={n.sms.userId} className="input" /></div>
           <div><label className="label">API key</label><input name="smsApiKey" type="password" defaultValue={mask(n.sms.apiKey)} className="input" /></div>
         </section>
+        <section className="card grid gap-3 p-5 sm:grid-cols-2">
+          <h2 className="h2 sm:col-span-2">WhatsApp alerts to you (Meta Cloud API)</h2>
+          <p className="hint sm:col-span-2">Meta charges a small fee for each alert. The sending number must be different from your own. In WhatsApp Manager, create a <b>Utility</b> template with this body and wait for approval: <span className="mt-1 block font-medium text-ink">Boxtop store update: {"{{1}}"} Sign in to the back office to see the details.</span></p>
+          <div><label className="label" htmlFor="waPhoneNumberId">Phone number ID</label><input id="waPhoneNumberId" name="waPhoneNumberId" defaultValue={n.whatsapp.phoneNumberId} className="input" inputMode="numeric" /></div>
+          <div><label className="label" htmlFor="waToken">Access token (permanent)</label><input id="waToken" name="waToken" type="password" autoComplete="off" defaultValue={mask(n.whatsapp.cloudApiToken)} className="input" /></div>
+          <div><label className="label" htmlFor="waTemplate">Template name</label><input id="waTemplate" name="waTemplate" defaultValue={n.whatsapp.template} className="input" placeholder="owner_alert" /></div>
+          <div><label className="label" htmlFor="waLanguage">Template language</label><input id="waLanguage" name="waLanguage" defaultValue={n.whatsapp.language} className="input" placeholder="en" /></div>
+        </section>
       </SForm>
 
       <section className="card space-y-3 p-5">
@@ -83,7 +91,7 @@ export default async function Notifications() {
       <section className="card space-y-3 p-5">
         <h2 className="h2">Send a test</h2>
         <div className="flex flex-wrap gap-4">
-          {["email", "sms", "push"].map((c) => <SForm key={c} action={testSend} label={`Test ${c}`}><input type="hidden" name="channel" value={c} /></SForm>)}
+          {["email", "sms", "push", "whatsapp"].map((c) => <SForm key={c} action={testSend} label={`Test ${c}`}><input type="hidden" name="channel" value={c} /></SForm>)}
         </div>
       </section>
 

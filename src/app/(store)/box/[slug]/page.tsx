@@ -4,7 +4,6 @@ import Image from "next/image";
 import type { Metadata } from "next";
 import { getBoxBySlug, getAddOns } from "@/lib/catalog";
 import { getZones } from "@/lib/delivery";
-import { getSettings } from "@/lib/settings";
 import { priceText, rs } from "@/lib/format";
 import { GiftArt } from "@/components/GiftArt";
 import { and, asc, desc, eq } from "drizzle-orm";
@@ -27,8 +26,8 @@ export async function generateMetadata({ params }: P): Promise<Metadata> {
 export default async function BoxPage({ params }: P) {
   const box = await getBoxBySlug((await params).slug);
   if (!box) notFound();
-  const [zones, addOns, s, tiers, reviews] = await Promise.all([
-    getZones(), getAddOns(), getSettings(),
+  const [zones, addOns, tiers, reviews] = await Promise.all([
+    getZones(), getAddOns(),
     db.select().from(schema.priceTiers).where(eq(schema.priceTiers.boxId, box.id)).orderBy(asc(schema.priceTiers.minQty)),
     db.select().from(schema.reviews).where(and(eq(schema.reviews.boxId, box.id), eq(schema.reviews.approved, true))).orderBy(desc(schema.reviews.id)).limit(30),
   ]);
@@ -87,7 +86,6 @@ export default async function BoxPage({ params }: P) {
               box={{ id: box.id, name: box.name, code: box.code, price: box.price, priceOnRequest: box.priceOnRequest, leadDays: box.leadDays, sameDay: box.sameDay, soldOut }}
               zones={zones.map((z) => ({ id: z.id, name: z.name, cities: z.cities, fee: z.fee }))}
               addOns={addOns.map((a) => ({ id: a.id, name: a.name, price: a.price }))}
-              whatsapp={s.store.whatsapp}
             />
           </div>
           <p className="mt-4 text-sm text-ink-muted">Like it, but not quite? <Link href={`/?tweak=${box.slug}#build`} className="tlink">Tweak this box in the builder</Link> and send us your version.</p>

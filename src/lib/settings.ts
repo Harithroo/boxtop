@@ -56,7 +56,7 @@ export type Settings = {
     email: { host: string; port: number; user: string; pass: string; from: string };
     sms: { provider: "notify.lk" | "text.lk" | "none"; userId: string; apiKey: string; senderId: string };
     push: { publicKey: string; privateKey: string };
-    whatsapp: { cloudApiToken: string; phoneNumberId: string };
+    whatsapp: { cloudApiToken: string; phoneNumberId: string; template: string; language: string };
   };
 };
 
@@ -107,7 +107,7 @@ export const DEFAULT_SETTINGS: Settings = {
     email: { host: "", port: 465, user: "", pass: "", from: "Boxtop <hello@box-top.lk>" },
     sms: { provider: "none", userId: "", apiKey: "", senderId: "" },
     push: { publicKey: "", privateKey: "" },
-    whatsapp: { cloudApiToken: "", phoneNumberId: "" },
+    whatsapp: { cloudApiToken: "", phoneNumberId: "", template: "owner_alert", language: "en" },
   },
 };
 

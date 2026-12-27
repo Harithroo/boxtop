@@ -37,13 +37,12 @@ export default async function Build() {
     );
   }
 
-  // Otherwise the same builder as the home page: it ends in a WhatsApp message asking for a quote.
+  // Otherwise the same builder as the home page: it ends in a quote request saved under Enquiries.
   return (
     <div className="home">
       <QuoteBuilder
         styles={builder.styles} items={builder.items} occasions={site.occasionNames} boxes={site.boxes}
         starter={STARTER.map((name) => builder.items.find((i) => i.name === name)?.id).filter((id): id is number => id !== undefined)}
-        wa={site.wa} waDisplay={site.waDisplay}
       />
     </div>
   );

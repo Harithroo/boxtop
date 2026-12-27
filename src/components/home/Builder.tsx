@@ -1,17 +1,18 @@
 "use client";
 // Build a box: pick the box, who it's for, the occasion and a budget, then tap what goes inside. Each item flies
-// from its tile into the box, the lid closes with a bow, and the whole thing becomes a WhatsApp message asking
-// Boxtop for a quote. Nothing is sent until the customer presses send in WhatsApp.
+// from its tile into the box, the lid closes with a bow, and the whole thing becomes a quote request
+// saved in the back office (Enquiries), which alerts the owner.
 import "./register";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAPLater } from "./register";
+import { submitEnquiry, type EnquiryState } from "@/app/actions/enquiry";
 import { nearBudget } from "@/lib/budget-match";
 import { rs } from "@/lib/format";
 import { homeBus } from "@/lib/home-bus";
 import type { HomeBox, HomeItem, HomeStyle } from "@/lib/home-data";
-import { Bow, WaIcon } from "@/components/site/icons";
+import { Bow } from "@/components/site/icons";
 import { reducedMotion, scrollToEl } from "@/components/site/scroll";
 import { useSiteTheme } from "@/components/SiteTheme";
 import { Pic } from "@/components/Pic";
@@ -19,7 +20,7 @@ import { itemSources } from "@/lib/srcset";
 
 type Props = {
   styles: HomeStyle[]; items: HomeItem[]; occasions: string[]; boxes: HomeBox[];
-  starter: number[]; wa: string; waDisplay: string;
+  starter: number[];
 };
 
 const WHO = ["Her", "Him", "Them"] as const;
@@ -33,7 +34,7 @@ const slot = (n: number) => {
 };
 const onScreen = (el: Element) => { const r = el.getBoundingClientRect(); return r.bottom > 60 && r.top < window.innerHeight - 40; };
 
-export function Builder({ styles, items, occasions, boxes, starter, wa, waDisplay }: Props) {
+export function Builder({ styles, items, occasions, boxes, starter }: Props) {
   const dark = useSiteTheme() === "dark";
   const root = useRef<HTMLElement>(null);
   const [styleId, setStyleId] = useState(styles[0]?.id ?? 0);
@@ -45,11 +46,19 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
   const [wrapped, setWrappedState] = useState(false);
   const [hl, setHl] = useState(false);
   const [sent, setSent] = useState(false);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [sentMsg, setSentMsg] = useState(""); // the message as last sent: change anything and it can go again
   const [status, setStatus] = useState("");
   const [custom, setCustom] = useState<string | null>(null); // the message, once the customer has edited it by hand
   const [copied, setCopied] = useState<"" | "ok" | "no">("");
   const [seen, setSeen] = useState({ inside: false, box: false });
   const [narrow, setNarrow] = useState(false);
+  const [req, sendReq, sending] = useActionState<EnquiryState, FormData>(async (prev, fd) => {
+    const r = await submitEnquiry(prev, fd).catch(() => ({ error: "That didn't send. Check your connection and try again." }));
+    if ("ok" in r && r.ok) { setSent(true); setSentMsg(String(fd.get("message") ?? "").replace(/\r\n/g, "\n")); setStatus("Sent to BOXTOP. We'll reply with a price."); }
+    return r;
+  }, {});
 
   // the animated box is driven by hand; these mirror state for its callbacks
   const pickedRef = useRef(picked);
@@ -72,7 +81,7 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
     return lines.join("\n");
   }, [style, who, occ, budget, picked, note, byId]);
   const msg = custom ?? built;
-  const waHref = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(msg)}` : "/contact";
+  const done = !!req.ok && sentMsg === msg;
 
   const setWrapped = (on: boolean) => {
     wrappedRef.current = on;
@@ -234,7 +243,7 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
           <p className="eyebrow">Build a box</p>
           <h2 id="b-title">Pack it your way</h2>
         </div>
-        <p>Pick a box, set a budget and tap what goes in. Watch it land in the box, close the lid, and we turn it into a WhatsApp message so BOXTOP can send you a quote.</p>
+        <p>Pick a box, set a budget and tap what goes in. Watch it land in the box, close the lid, and send it to BOXTOP for a quote.</p>
       </div>
       <div className="b-grid">
         <div className="b-controls">
@@ -297,7 +306,7 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
         <div className="b-preview" id="bPreview">
           <div className={`bx${wrapped ? " is-wrapped" : ""}${sent ? " is-sent" : ""}`} id="bx" style={{ "--bx-out": style?.outer ?? "#22388f", "--bx-in": style?.inner ?? "#c99f72" } as CSSProperties}>
             <p className="bx-count" aria-live="polite"><b>{picked.length}</b> item{picked.length === 1 ? "" : "s"} packed</p>
-            <p className="bx-sent"><WaIcon />Sent to WhatsApp</p>
+            <p className="bx-sent">Sent to BOXTOP</p>
             <div className="bx-floor" id="bxFloor" />
             <p className="bx-empty" style={{ display: picked.length ? "none" : undefined }}>Tap items to pack them in</p>
             <div className="bx-lid" id="bxLid" aria-hidden="true">
@@ -316,13 +325,12 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
               setStatus("Lid on, ribbon tied. Last step: your message below.");
               sendT.current = window.setTimeout(goMsg, reducedMotion() ? 100 : 1400);
             }}>
-            <WaIcon className="wa" />
             {dark
               ? <Bow className="bow" tails={["#7a0b3b", "#7a0b3b"]} loops="#fff" knot="#ffd2e5" />
               : <Bow className="bow" tails={["#2d1a4a", "#2d1a4a"]} loops="#fff" knot="#cbb7e0" />}
             <span>
               <span>{wrapped ? "Lid on · check your message ↓" : "Close the lid & tie the ribbon"}</span>
-              <small>{wrapped ? "Take me to the WhatsApp message" : picked.length ? "Then check your message and send it" : "Pack a few things first, or send it as a surprise"}</small>
+              <small>{wrapped ? "Take me to the message" : picked.length ? "Then check your message and send it" : "Pack a few things first, or send it as a surprise"}</small>
             </span>
           </button>
           <p className="lid-sub">
@@ -337,20 +345,28 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
           <textarea id="note" maxLength={140} placeholder="Happy birthday, akka! Love you loads." value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="note-tag" aria-hidden="true">{note.trim() || "Your note shows up here"}</div>
         </div>
-        <div className={`msg${hl ? " is-hl" : ""}`} id="msgBox">
-          {hl && <p className="msg-step"><b>Last step</b> Check your message, change anything you like, then send it.</p>}
+        <form className={`msg${hl ? " is-hl" : ""}`} id="msgBox" action={sendReq}>
+          <input type="hidden" name="kind" value="CUSTOM" />
+          <input type="hidden" name="occasion" value={occ} />
+          <input type="hidden" name="budget" value={`Around ${rs(budget)}`} />
+          <input type="text" name="website" style={{ display: "none" }} tabIndex={-1} autoComplete="off" aria-hidden />
+          {hl && <p className="msg-step"><b>Last step</b> Check your message, add your name and number, then send it.</p>}
           <div className="msg-top">
-            <label className="flabel" htmlFor="msgOut">Your WhatsApp message</label>
+            <label className="flabel" htmlFor="msgOut">Your message</label>
             {custom !== null && <button className="linkbtn" type="button" onClick={() => setCustom(null)}>Rebuild from my box</button>}
           </div>
-          <textarea id="msgOut" rows={9} spellCheck value={msg} onChange={(e) => setCustom(e.target.value)} />
+          <textarea id="msgOut" name="message" rows={9} maxLength={3000} required spellCheck value={msg} onChange={(e) => setCustom(e.target.value)} />
+          <div className="msg-who">
+            <div><label className="flabel" htmlFor="reqName">Your name</label><input id="reqName" name="name" required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></div>
+            <div><label className="flabel" htmlFor="reqPhone">Mobile number</label><input id="reqPhone" name="phone" required inputMode="tel" autoComplete="tel" placeholder="077 123 4567" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
+          </div>
           <div className="msg-cta">
-            <a className="btn btn-ribbon" id="waLink" href={waHref} target="_blank" rel="noopener"
-              onClick={() => { if (wrapped) { setSent(true); setStatus("Sent to WhatsApp. Press send there to reach BOXTOP."); } }}>Send on WhatsApp</a>
+            <button className="btn btn-ribbon" id="sendReq" disabled={sending || done}>{sending ? "Sending…" : done ? "Sent" : "Ask for a quote"}</button>
             <button className="btn btn-ghost" type="button" onClick={copy}>{copied === "ok" ? "Copied" : copied === "no" ? "Select and copy above" : "Copy message"}</button>
           </div>
-          <p className="msg-note">Opens WhatsApp with this message{waDisplay ? ` to ${waDisplay}` : ""}. Nothing is sent until you press send there.</p>
-        </div>
+          {req.error && <p className="msg-err" role="alert">{req.error}</p>}
+          <p className="msg-note" aria-live="polite">{done ? "Thank you, we've got it. We'll contact you on that number with a price and a delivery date." : "Goes straight to BOXTOP. We'll contact you on this number with a price. You don't pay anything now."}</p>
+        </form>
       </div>
       <div className={`b-tray${showTray ? " show" : ""}`} aria-hidden="true">
         <span className="thumbs">

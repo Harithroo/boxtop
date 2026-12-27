@@ -39,7 +39,7 @@ The storefront was redesigned from two prototypes (a home page and a "torn poste
 - **Home page** (`src/app/(store)/page.tsx` → `src/components/home/`): intro lid, hero collage, pinned unboxing, pinned box strip, quote builder, year dial, "send a box home" globe, pinned delivery story. Each section is one client component that owns and cleans up its own GSAP animation. `Home.tsx` only provides what they share (Lenis smooth scroll, the section dock).
 - **Store chrome** (`src/components/site/`): `SiteHeader` (ticker, pill nav, two mega menus, full-screen menu, plus search / account / cart), `SiteFooter` (the torn poster), `ToTop`. Fed by `src/app/(store)/layout.tsx`.
 - **Data for all of it** comes from `src/lib/home-data.ts` (`getSiteData()`, cached per request, shared by the layout and the page). Nothing on the home page is hardcoded catalogue: boxes, shelves, builder items, box styles, occasions and contact details are database rows.
-- **Ordering is cart + WhatsApp.** The home builder ends in a WhatsApp quote; box pages, cart and checkout are unchanged underneath. A box flagged "ask for price" is WhatsApp-only and can never enter the cart.
+- **Orders and requests are always saved first.** Checkout creates an order; the home builder and "ask for price" boxes create an enquiry (`submitEnquiry`). Both alert the owner through `notify()`; box pages, cart and checkout are unchanged underneath. A box flagged "ask for price" takes a price request and can never enter the cart.
 - **Animation libraries:** `gsap` (+ ScrollTrigger), `@gsap/react`, `lenis`. Loaded only by the home page and `/build`.
 
 ### How the home page is wired
@@ -79,7 +79,7 @@ Dashboard · orders (list, `[id]`, `new` manual order) · deliveries board · bo
 - Payments: **cash on delivery and bank transfer with slip upload only** — no gateway, by decision (the business isn't registered). Several bank accounts supported.
 - Cart lives in a signed-free JSON cookie `bt_cart` (`src/lib/cart.ts`), 14 days — box lines, add-ons, build-your-own builds, and the chosen zone/date/slot.
 - Delivery: zones → dates → slots with capacity, lead days, blackout dates, same-day cut-off; times computed in Asia/Colombo (`colomboNow()`). The picker calls `GET /api/delivery?zoneId=&lead=&sameDay=`.
-- Notifications: per-event, per-channel (email / SMS / push / WhatsApp) toggles for owner and customer, stored in settings. Jobs queue in `notification_jobs` and are sent by `GET /api/cron?key=CRON_SECRET` every minute. Automatic WhatsApp needs the Cloud API (phase 2); the manual WhatsApp buttons work now.
+- Notifications: per-event, per-channel (email / SMS / push / WhatsApp) toggles for owner and customer, stored in settings. Jobs queue in `notification_jobs` and are sent by `GET /api/cron?key=CRON_SECRET` every minute. WhatsApp is owner alerts only: `sendWhatsApp()` posts an approved one-variable template to the Meta Cloud API, set up in Settings → Notifications. Customers are messaged with the manual WhatsApp buttons.
 - Settings are DB-backed and cached per request (`src/lib/settings.ts`, `getSettings()`), with `DEFAULT_SETTINGS` as fallback.
 - **Don't use Drizzle's `db.query…{ with }`** — it generates `LATERAL` joins MariaDB can't run. Use `src/db/loaders.ts`.
 - **Don't use `drizzle-kit push`** on MariaDB. Change `src/db/schema.ts` → `npm run db:generate` → `npm run db:migrate`.
@@ -99,6 +99,6 @@ Test site: `boxtop.harithroowijayawardhana.com`, app root `/home/harithroo/boxto
 - Reduced motion and the no-JavaScript fallback were built from the prototype's rules but not exercised in a browser.
 - No tests of any kind, and no CI check beyond the deploy build.
 - No real product photos or copy — everything on the site is seed data (`npm run db:seed`).
-- No payment gateway (by decision), no automatic WhatsApp (phase 2).
+- No payment gateway (by decision), no automatic WhatsApp to customers.
 - Password reset / sign-in for customers is an emailed or SMS'd code; with no SMTP or SMS configured the code is printed in the `npm run dev` terminal.
 - `box-top.lk` doesn't resolve yet; only the test subdomain is up.
