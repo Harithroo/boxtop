@@ -27,7 +27,7 @@ Scripts: `dev`, `build`, `start`, `lint`, `db:generate`, `db:migrate`, `db:seed`
 | `src/lib/` | 19 modules: cart, catalog, delivery, orders, settings, notify, vouchers, coupons, finder, format, auth, customer-auth, totp, uploads, csv, daily, crud-spec |
 | `src/db/` | `schema.ts` (36 tables), `loaders.ts`, `index.ts` |
 | `src/proxy.ts` | guards `/admin/*` with the `bt_admin` JWT cookie |
-| `drizzle/` | `0000_v1_full.sql`, `0001_contact_email.sql`, `0002_revamp_home.sql` |
+| `drizzle/` | `0000_v1_full.sql`, `0001_contact_email.sql`, `0002_revamp_home.sql`, `0003_catalogue.sql`, `0004_item_spaces.sql` |
 | `src/styles/` | the prototype's stylesheets, ported: `site.css`, `footer.css`, `home.css` |
 | `public/home/`, `public/catalog/` | set-piece images, and the seeded box and item photos |
 
@@ -40,6 +40,7 @@ The storefront was redesigned from two prototypes (a home page and a "torn poste
 - **Store chrome** (`src/components/site/`): `SiteHeader` (ticker, pill nav, two mega menus, full-screen menu, plus search / account / cart), `SiteFooter` (the torn poster), `ToTop`. Fed by `src/app/(store)/layout.tsx`.
 - **Data for all of it** comes from `src/lib/home-data.ts` (`getSiteData()`, cached per request, shared by the layout and the page). Nothing on the home page is hardcoded catalogue: boxes, shelves, builder items, box styles, occasions and contact details are database rows.
 - **Orders and requests are always saved first.** Checkout creates an order; the home builder and "ask for price" boxes create an enquiry (`submitEnquiry`). Both alert the owner through `notify()`; box pages, cart and checkout are unchanged underneath. A box flagged "ask for price" takes a price request and can never enter the cart.
+- **Box space.** `items.spaces` is the room an item takes, `builder_sizes.capacity` the spaces inside a box size; both are set on the admin Builder page. Helpers in `src/lib/spaces.ts`, the bar is `SpaceBar`. The home builder and `/build` both allow several of one item; `priceBuilds()` re-checks the total on the server. Box colour and size are separate choices.
 - **Animation libraries:** `gsap` (+ ScrollTrigger), `@gsap/react`, `lenis`. Loaded only by the home page and `/build`.
 
 ### How the home page is wired
@@ -79,7 +80,7 @@ Dashboard · orders (list, `[id]`, `new` manual order) · deliveries board · bo
 - Payments: **cash on delivery and bank transfer with slip upload only** — no gateway, by decision (the business isn't registered). Several bank accounts supported.
 - Cart lives in a signed-free JSON cookie `bt_cart` (`src/lib/cart.ts`), 14 days — box lines, add-ons, build-your-own builds, and the chosen zone/date/slot.
 - Delivery: zones → dates → slots with capacity, lead days, blackout dates, same-day cut-off; times computed in Asia/Colombo (`colomboNow()`). The picker calls `GET /api/delivery?zoneId=&lead=&sameDay=`.
-- Notifications: per-event, per-channel (email / SMS / push / WhatsApp) toggles for owner and customer, stored in settings. Jobs queue in `notification_jobs` and are sent by `GET /api/cron?key=CRON_SECRET` every minute. WhatsApp is owner alerts only: `sendWhatsApp()` posts an approved one-variable template to the Meta Cloud API, set up in Settings → Notifications. Customers are messaged with the manual WhatsApp buttons.
+- Notifications: per-event, per-channel (email / SMS / push / WhatsApp) toggles for owner and customer, stored in settings. Jobs queue in `notification_jobs` and are sent by `GET /api/cron?key=CRON_SECRET` every minute. Owner alerts also pass a main switch per channel (`notifications.ownerChannels`): push is on, the rest are off until switched on. WhatsApp is owner alerts only: `sendWhatsApp()` posts an approved one-variable template to the Meta Cloud API, set up in Settings → Notifications. Customers are messaged with the manual WhatsApp buttons.
 - Settings are DB-backed and cached per request (`src/lib/settings.ts`, `getSettings()`), with `DEFAULT_SETTINGS` as fallback.
 - **Don't use Drizzle's `db.query…{ with }`** — it generates `LATERAL` joins MariaDB can't run. Use `src/db/loaders.ts`.
 - **Don't use `drizzle-kit push`** on MariaDB. Change `src/db/schema.ts` → `npm run db:generate` → `npm run db:migrate`.

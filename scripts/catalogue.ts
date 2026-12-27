@@ -46,24 +46,24 @@ export const COLLECTIONS: Col[] = [
 ];
 
 // [photo file, name, group, one-line detail]. The group is the heading the builder files it under.
-export const ITEMS: [string, string, string, string][] = [
-  ["watch-rosegold", "Rose-gold watch", "Keepsakes", "Boxed, in its case"],
-  ["watch-silver", "Silver watch", "Keepsakes", "Boxed, in its case"],
-  ["teddy", "Teddy bear", "Keepsakes", "Holding a heart"],
-  ["crochet-bunny", "Crochet bunny", "Keepsakes", "Made by hand"],
-  ["photo-frame", "Photo frame", "Keepsakes", "Add your own photo"],
-  ["scrunchies", "Satin scrunchies", "Keepsakes", "A set of three"],
-  ["perfume", "Men's perfume", "Pamper", "Yacht Man"],
-  ["body-spray", "Body spray", "Pamper", "Axe Dark Temptation"],
-  ["body-mist", "Body mist", "Pamper", "Floral and light"],
-  ["hand-cream", "Hand cream", "Pamper", "A small luxury"],
-  ["ferrero", "Ferrero Rocher", "Treats", "Three, in gold"],
-  ["chocolate", "Chocolate slab", "Treats", "Dairy Milk"],
-  ["cookies", "Sesame cookies", "Treats", "Hope · made in Sri Lanka"],
-  ["cold-brew", "Iced coffee", "Treats", "Soul cold brew"],
-  ["iced-tea", "Iced tea", "Treats", "Dilmah"],
-  ["rose", "Long-stem rose", "Finishing touches", "In cellophane"],
-  ["card", "Greeting card", "Finishing touches", "With your note"],
+export const ITEMS: [string, string, string, string, number][] = [
+  ["watch-rosegold", "Rose-gold watch", "Keepsakes", "Boxed, in its case", 2],
+  ["watch-silver", "Silver watch", "Keepsakes", "Boxed, in its case", 2],
+  ["teddy", "Teddy bear", "Keepsakes", "Holding a heart", 4],
+  ["crochet-bunny", "Crochet bunny", "Keepsakes", "Made by hand", 3],
+  ["photo-frame", "Photo frame", "Keepsakes", "Add your own photo", 3],
+  ["scrunchies", "Satin scrunchies", "Keepsakes", "A set of three", 1],
+  ["perfume", "Men's perfume", "Pamper", "Yacht Man", 2],
+  ["body-spray", "Body spray", "Pamper", "Axe Dark Temptation", 2],
+  ["body-mist", "Body mist", "Pamper", "Floral and light", 2],
+  ["hand-cream", "Hand cream", "Pamper", "A small luxury", 1],
+  ["ferrero", "Ferrero Rocher", "Treats", "Three, in gold", 1],
+  ["chocolate", "Chocolate slab", "Treats", "Dairy Milk", 1],
+  ["cookies", "Sesame cookies", "Treats", "Hope · made in Sri Lanka", 2],
+  ["cold-brew", "Iced coffee", "Treats", "Soul cold brew", 2],
+  ["iced-tea", "Iced tea", "Treats", "Dilmah", 2],
+  ["rose", "Long-stem rose", "Finishing touches", "In cellophane", 2],
+  ["card", "Greeting card", "Finishing touches", "With your note", 1],
 ];
 
 export type SeedBox = {

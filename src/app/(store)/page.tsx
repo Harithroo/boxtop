@@ -30,7 +30,7 @@ export default async function HomePage() {
       hero={[card(f[1], 0), card(f[0], 1), card(f[2], 2)]}
       chapters={site.chapters} shelved={site.boxes.filter((b) => b.chapter && b.img)} boxes={site.boxes}
       occasions={site.occasions} occasionNames={site.occasionNames}
-      items={builder.items} styles={builder.styles}
+      items={builder.items} styles={builder.styles} sizes={builder.sizes}
       starter={STARTER.map((name) => builder.items.find((i) => i.name === name)?.id).filter((id): id is number => id !== undefined)}
     />
   );

@@ -39,9 +39,9 @@ async function seedCatalogue() {
 
   // 3. Items, matched by name so nothing is doubled if some were typed in already
   const itemIds = new Map<string, number>();
-  for (const [i, [file, name, category, blurb]] of ITEMS.entries()) {
+  for (const [i, [file, name, category, blurb, spaces]] of ITEMS.entries()) {
     const [ex] = await db.select().from(schema.items).where(eq(schema.items.name, name));
-    const fields = { category, blurb, image: `/catalog/items/${file}.webp`, builderEnabled: true, sortOrder: i + 1 };
+    const fields = { category, blurb, image: `/catalog/items/${file}.webp`, builderEnabled: true, spaces, sortOrder: i + 1 };
     if (ex) { await db.update(schema.items).set({ ...fields, image: ex.image ?? fields.image }).where(eq(schema.items.id, ex.id)); itemIds.set(file, ex.id); }
     else itemIds.set(file, (await db.insert(schema.items).values({ name, ...fields }).$returningId())[0].id);
   }
@@ -98,9 +98,9 @@ async function main() {
   ]));
 
   await once("box sizes for build-your-own", () => db.select().from(schema.builderSizes), () => db.insert(schema.builderSizes).values([
-    { name: "Small", capacity: 4, basePrice: 1500, description: "A neat little box", sortOrder: 1 },
-    { name: "Medium", capacity: 7, basePrice: 2200, description: "Our most popular size", sortOrder: 2 },
-    { name: "Large", capacity: 12, basePrice: 3200, description: "A proper hamper", sortOrder: 3 },
+    { name: "Small", capacity: 6, basePrice: 1500, description: "A neat little box", sortOrder: 1 },
+    { name: "Medium", capacity: 12, basePrice: 2200, description: "Our most popular size", sortOrder: 2 },
+    { name: "Large", capacity: 20, basePrice: 3200, description: "A proper hamper", sortOrder: 3 },
   ]));
 
   await once("gift finder questions", () => db.select().from(schema.finderQuestions), async () => {
@@ -124,7 +124,7 @@ async function main() {
   await once("FAQ", () => db.select().from(schema.faqs), () => db.insert(schema.faqs).values([
     { question: "How do I pay?", answer: "Cash on delivery (in areas where it's offered) or bank transfer. For bank transfer, upload the slip after ordering and we confirm your order.", sortOrder: 1 },
     { question: "Can I choose the delivery date and time?", answer: "Yes. Pick a date and time slot at checkout. Same-day delivery is available in Colombo and nearby areas if you order before the cut-off time.", sortOrder: 2 },
-    { question: "Can you make a custom box?", answer: "Yes. Build one on the home page and send it to us on WhatsApp, or use the custom order page with the occasion, budget and what they love.", sortOrder: 3 },
+    { question: "Can you make a custom box?", answer: "Yes. Build one on the home page and ask for a quote, or use the custom order page with the occasion, budget and what they love.", sortOrder: 3 },
     { question: "Will you include a message?", answer: "Every order can include a printed card with your message. Add it at checkout.", sortOrder: 4 },
     { question: "I live abroad. Can I send a box to someone in Sri Lanka?", answer: "Yes. Message us on WhatsApp from wherever you are, pay by bank transfer and send a photo of the slip. We deliver within Sri Lanka only, and confirm the delivery day in Sri Lanka time.", sortOrder: 5 },
   ]));

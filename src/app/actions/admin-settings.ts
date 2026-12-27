@@ -68,6 +68,7 @@ export async function saveNotifications(_: SState, fd: FormData): Promise<SState
   const s = await getSettings();
   const n = structuredClone(s.notifications);
   n.ownerEmail = str(fd, "ownerEmail"); n.ownerPhone = str(fd, "ownerPhone");
+  for (const c of CHANNELS) n.ownerChannels[c] = on(fd, `ownerOn.${c}`);
   for (const ev of Object.keys(EVENTS) as NotifyEvent[]) {
     n.events[ev] = {
       owner: CHANNELS.filter((c) => on(fd, `${ev}.owner.${c}`)) as Channel[],

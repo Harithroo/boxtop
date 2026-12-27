@@ -76,7 +76,7 @@ export const SPECS = {
   builderSizes: {
     title: "Box sizes", fields: [
       { name: "name", label: "Size", type: "text", required: true, placeholder: "Medium" },
-      { name: "capacity", label: "Max items", type: "number", required: true, width: "6rem" },
+      { name: "capacity", label: "Spaces inside", type: "number", required: true, width: "7rem" },
       { name: "basePrice", label: "Base price (box, wrap, card)", type: "number", required: true },
       { name: "description", label: "Short description", type: "text" },
       { name: "allowedItems", label: "Only these item IDs (comma separated, empty = all)", type: "text" },
@@ -90,6 +90,7 @@ export const SPECS = {
       { name: "size", label: "Size", type: "text", placeholder: "100g" },
       { name: "blurb", label: "One-line detail (builder tile)", type: "text", placeholder: "Boxed, in its case" },
       { name: "category", label: "Group in the builder", type: "text", placeholder: "Keepsakes, Pamper, Treats" },
+      { name: "spaces", label: "Spaces it takes", type: "number", required: true, width: "7rem", placeholder: "1" },
       { name: "builderPrice", label: "Builder price", type: "number" },
       { name: "cost", label: "Cost", type: "number" },
       { name: "stock", label: "Stock", type: "number", placeholder: "–" },

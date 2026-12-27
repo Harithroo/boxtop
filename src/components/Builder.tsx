@@ -1,9 +1,11 @@
 "use client";
 import { useMemo, useState } from "react";
 import { addBuild } from "@/app/actions/cart";
+import { SpaceBar } from "./SpaceBar";
+import { spacesText } from "@/lib/spaces";
 
 type Size = { id: number; name: string; description: string | null; capacity: number; basePrice: number; image: string | null; allowed: number[] | null };
-type Item = { id: number; name: string; size: string | null; price: number; image: string | null; category: string | null; stock: number | null; maker: string | null };
+type Item = { id: number; name: string; size: string | null; price: number; spaces: number; image: string | null; category: string | null; stock: number | null; maker: string | null };
 
 const rs = (n: number) => `Rs ${n.toLocaleString("en-US")}`;
 
@@ -18,7 +20,8 @@ export function Builder({ sizes, items }: { sizes: Size[]; items: Item[] }) {
   const count = Object.values(picked).reduce((a, b) => a + b, 0);
   const itemsTotal = pool.reduce((s, i) => s + (picked[i.id] ?? 0) * i.price, 0);
   const total = (size?.basePrice ?? 0) + itemsTotal;
-  const full = size ? count >= size.capacity : true;
+  const used = pool.reduce((s, i) => s + (picked[i.id] ?? 0) * i.spaces, 0);
+  const free = size ? size.capacity - used : 0;
   const payload = useMemo(() => JSON.stringify(Object.entries(picked).filter(([, q]) => q > 0).map(([id, q]) => [Number(id), q])), [picked]);
 
   const change = (i: Item, d: number) => setPicked((p) => {
@@ -30,16 +33,8 @@ export function Builder({ sizes, items }: { sizes: Size[]; items: Item[] }) {
   const chooseSize = (id: number) => {
     const s = sizes.find((x) => x.id === id)!;
     setSizeId(id);
-    // drop items not allowed in this size and trim to capacity
-    setPicked((p) => {
-      const out: Record<number, number> = {}; let n = 0;
-      for (const [k, q] of Object.entries(p)) {
-        const kid = Number(k);
-        if (s.allowed && !s.allowed.includes(kid)) continue;
-        const take = Math.min(q, s.capacity - n); if (take > 0) { out[kid] = take; n += take; }
-      }
-      return out;
-    });
+    // items this size never takes are dropped; the rest stay, and the bar says if they no longer fit
+    setPicked((p) => Object.fromEntries(Object.entries(p).filter(([k]) => !s.allowed || s.allowed.includes(Number(k)))));
   };
 
   return (
@@ -55,7 +50,7 @@ export function Builder({ sizes, items }: { sizes: Size[]; items: Item[] }) {
               <button type="button" key={s.id} role="radio" aria-checked={sizeId === s.id} onClick={() => chooseSize(s.id)}
                 className={`card p-4 text-left ${sizeId === s.id ? "ring-2 ring-brand" : ""}`}>
                 <span className="block font-bold">{s.name}</span>
-                <span className="hint block">Up to {s.capacity} items{s.description && ` · ${s.description}`}</span>
+                <span className="hint block">{spacesText(s.capacity)} inside{s.description && ` · ${s.description}`}</span>
                 <span className="price mt-2 block">from {rs(s.basePrice)}</span>
               </button>
             ))}
@@ -65,6 +60,7 @@ export function Builder({ sizes, items }: { sizes: Size[]; items: Item[] }) {
         <section className={size ? "" : "pointer-events-none opacity-40"}>
           <p className="eyebrow">Step 2</p>
           <h2 className="h2 mb-3">Fill it</h2>
+          {size && <div className="sticky top-20 z-10 mb-3 rounded-md bg-surface p-3 shadow lg:hidden"><SpaceBar name={size.name} used={used} capacity={size.capacity} /></div>}
           {cats.length > 2 && (
             <div className="mb-3 flex gap-2 overflow-x-auto pb-1">
               {cats.map((c) => <button type="button" key={c} onClick={() => setCat(c)} className={`chip shrink-0 ${cat === c ? "chip-on" : ""}`}>{c}</button>)}
@@ -82,14 +78,14 @@ export function Builder({ sizes, items }: { sizes: Size[]; items: Item[] }) {
                   </div>
                   <div className="flex flex-1 flex-col p-3">
                     <p className="text-sm font-bold leading-5">{i.name}</p>
-                    <p className="hint">{[i.size, i.maker].filter(Boolean).join(" · ")}</p>
+                    <p className="hint">{[i.size, i.maker, `takes ${spacesText(i.spaces)}`].filter(Boolean).join(" · ")}</p>
                     <div className="mt-auto flex items-center justify-between pt-2">
                       <span className="whitespace-nowrap text-sm font-bold">{rs(i.price)}</span>
                       {out ? <span className="hint">Sold out</span> : (
                         <div className="flex items-center rounded-md border border-line">
                           <button type="button" className="h-9 w-9 disabled:opacity-30" disabled={!q} onClick={() => change(i, -1)} aria-label={`Remove ${i.name}`}>−</button>
                           <span className="w-5 text-center text-sm font-bold">{q}</span>
-                          <button type="button" className="h-9 w-9 disabled:opacity-30" disabled={full || (i.stock !== null && q >= i.stock)} onClick={() => change(i, 1)} aria-label={`Add ${i.name}`}>+</button>
+                          <button type="button" className="h-9 w-9 disabled:opacity-30" disabled={i.spaces > free || (i.stock !== null && q >= i.stock)} onClick={() => change(i, 1)} aria-label={`Add ${i.name}`}>+</button>
                         </div>
                       )}
                     </div>
@@ -111,10 +107,7 @@ export function Builder({ sizes, items }: { sizes: Size[]; items: Item[] }) {
         <h2 className="h2">Your box</h2>
         {size ? (
           <>
-            <p className="text-sm">{size.name} · {count} of {size.capacity} items</p>
-            <div className="h-2 overflow-hidden rounded-full bg-surface-alt" role="progressbar" aria-valuenow={count} aria-valuemin={0} aria-valuemax={size.capacity} aria-label="Box fill">
-              <div className="h-full bg-accent transition-all" style={{ width: `${Math.min(100, (count / size.capacity) * 100)}%` }} />
-            </div>
+            <SpaceBar name={size.name} used={used} capacity={size.capacity} />
             <ul className="space-y-1 text-sm">
               <li className="flex justify-between"><span>Box, wrapping and card</span><span>{rs(size.basePrice)}</span></li>
               {pool.filter((i) => picked[i.id]).map((i) => <li key={i.id} className="flex justify-between"><span>{picked[i.id]} × {i.name}</span><span>{rs(i.price * picked[i.id])}</span></li>)}
@@ -122,7 +115,7 @@ export function Builder({ sizes, items }: { sizes: Size[]; items: Item[] }) {
             <div className="flex justify-between border-t border-line pt-3"><span className="font-bold">Total</span><span className="price">{rs(total)}</span></div>
           </>
         ) : <p className="hint">Choose a size to start.</p>}
-        <button className="btn-primary w-full" disabled={!size || !count}>Add to cart</button>
+        <button className="btn-primary w-full" disabled={!size || !count || free < 0}>Add to cart</button>
       </aside>
     </form>
   );

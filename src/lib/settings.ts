@@ -51,6 +51,8 @@ export type Settings = {
   };
   notifications: {
     ownerEmail: string; ownerPhone: string;
+    /** Main switch per channel for alerts to the owner. Off wins over the per-event ticks. Customer messages are not affected. */
+    ownerChannels: Record<Channel, boolean>;
     events: Record<NotifyEvent, { owner: Channel[]; customer: Channel[] }>;
     templates: Partial<Record<NotifyEvent, string>>;
     email: { host: string; port: number; user: string; pass: string; from: string };
@@ -86,19 +88,20 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   notifications: {
     ownerEmail: "", ownerPhone: "",
+    ownerChannels: { push: true, email: false, sms: false, whatsapp: false },
     events: {
-      order_placed: { owner: ["email", "push"], customer: ["email"] },
-      slip_uploaded: { owner: ["email", "push"], customer: [] },
+      order_placed: { owner: ["email", "push", "whatsapp"], customer: ["email"] },
+      slip_uploaded: { owner: ["email", "push", "whatsapp"], customer: [] },
       order_confirmed: { owner: [], customer: ["email"] },
       order_packed: noChannels,
       order_dispatched: { owner: [], customer: ["email"] },
       order_delivered: { owner: [], customer: ["email"] },
       order_cancelled: { owner: [], customer: ["email"] },
-      enquiry_received: { owner: ["email", "push"], customer: [] },
-      quote_requested: { owner: ["email", "push"], customer: [] },
+      enquiry_received: { owner: ["email", "push", "whatsapp"], customer: [] },
+      quote_requested: { owner: ["email", "push", "whatsapp"], customer: [] },
       quote_sent: { owner: [], customer: ["email"] },
-      quote_accepted: { owner: ["email", "push"], customer: [] },
-      voucher_ordered: { owner: ["email", "push"], customer: [] },
+      quote_accepted: { owner: ["email", "push", "whatsapp"], customer: [] },
+      voucher_ordered: { owner: ["email", "push", "whatsapp"], customer: [] },
       voucher_issued: { owner: [], customer: ["email"] },
       review_submitted: { owner: ["push"], customer: [] },
       reminder: { owner: [], customer: ["email"] },

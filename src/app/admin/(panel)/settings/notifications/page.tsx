@@ -1,5 +1,5 @@
 import { requireAdmin } from "@/lib/auth";
-import { desc } from "drizzle-orm";
+import { count, desc, eq } from "drizzle-orm";
 import { db, schema } from "@/db";
 import { getSettings, CHANNELS, EVENTS, type NotifyEvent } from "@/lib/settings";
 import { saveNotifications, testSend, generatePushKeys } from "@/app/actions/admin-settings";
@@ -15,6 +15,7 @@ export default async function Notifications() {
   const s = await getSettings();
   const n = s.notifications;
   const log = await db.select().from(schema.notificationJobs).orderBy(desc(schema.notificationJobs.id)).limit(15);
+  const [{ devices }] = await db.select({ devices: count() }).from(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.audience, "OWNER"));
   const mask = (v: string) => (v ? "••••••" : "");
 
   return (
@@ -22,14 +23,25 @@ export default async function Notifications() {
       <h1 className="h1">Notifications</h1>
       <p className="hint max-w-2xl">Choose which messages go out on which channel. Several at once is fine. Messages queue and send every minute, so a failed SMS never blocks an order. WhatsApp alerts go to you only and need the WhatsApp section below filled in. To message a customer, use the &ldquo;Send update on WhatsApp&rdquo; button on their order.</p>
       <SForm action={saveNotifications}>
-        <section className="card p-5">
+        <section className="card space-y-4 p-5">
+          <div>
+            <h2 className="h2">Alerts to you</h2>
+            <p className="hint">The main switch for each way we reach you. Customer messages are not affected.</p>
+          </div>
+          <div className="flex flex-wrap gap-x-6 gap-y-3">
+            {(["push", "email", "sms", "whatsapp"] as const).map((c) => (
+              <label key={c} className="flex min-h-11 items-center gap-2 font-medium"><input type="checkbox" name={`ownerOn.${c}`} defaultChecked={n.ownerChannels[c]} className="h-5 w-5 accent-brand" />{LABEL[c]}</label>
+            ))}
+          </div>
+          {n.ownerChannels.push && !devices && <p role="status" className="rounded-md bg-danger/10 p-3 text-sm font-medium text-danger">Push is on, but no device is set up yet, so alerts won&apos;t reach you. Use &ldquo;Push alerts on your phone&rdquo; below.</p>}
           <div className="grid gap-3 sm:grid-cols-2">
             <div><label className="label">Owner email (alerts)</label><input name="ownerEmail" type="email" defaultValue={n.ownerEmail} className="input" /></div>
             <div><label className="label">Owner mobile (SMS and WhatsApp alerts)</label><input name="ownerPhone" defaultValue={n.ownerPhone} className="input" /></div>
           </div>
         </section>
         <section className="card overflow-x-auto p-5">
-          <h2 className="h2 mb-3">Who gets what</h2>
+          <h2 className="h2">Who gets what</h2>
+          <p className="hint mb-3">A tick under &ldquo;To you&rdquo; only sends while that channel is switched on above. Faded ones are switched off.</p>
           <table className="w-full min-w-[640px] text-sm">
             <thead><tr className="text-left"><th className="pb-2">Event</th><th className="pb-2">To you</th><th className="pb-2">To the customer</th></tr></thead>
             <tbody className="divide-y divide-line">
@@ -40,7 +52,7 @@ export default async function Notifications() {
                     <td key={aud} className="py-2">
                       {aud === "customer" && !CUSTOMER_EVENTS.includes(ev) ? <span className="hint">–</span> : (
                         <div className="flex flex-wrap gap-3">{CHANNELS.filter((c) => c !== "whatsapp" || aud === "owner").map((c) => (
-                          <label key={c} className="flex items-center gap-1"><input type="checkbox" name={`${ev}.${aud}.${c}`} defaultChecked={n.events[ev][aud].includes(c)} />{LABEL[c]}</label>
+                          <label key={c} className={`flex items-center gap-1 ${aud === "owner" && !n.ownerChannels[c] ? "opacity-50" : ""}`}><input type="checkbox" name={`${ev}.${aud}.${c}`} defaultChecked={n.events[ev][aud].includes(c)} />{LABEL[c]}</label>
                         ))}</div>
                       )}
                     </td>
@@ -84,7 +96,7 @@ export default async function Notifications() {
 
       <section className="card space-y-3 p-5">
         <h2 className="h2">Push alerts on your phone</h2>
-        <p className="hint">Install the back office on your phone (browser menu → Add to Home Screen), then turn alerts on. On iPhone this only works from the Home Screen app.</p>
+        <p className="hint">Install the back office on your phone (browser menu → Add to Home Screen), then turn alerts on. On iPhone this only works from the Home Screen app. {devices === 1 ? "1 device is set up." : `${devices} devices are set up.`}</p>
         {n.push.publicKey ? <PushEnable publicKey={n.push.publicKey} /> : <ActionButton action={generatePushKeys} label="Create push keys" />}
       </section>
 

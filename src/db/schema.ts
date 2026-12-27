@@ -49,7 +49,7 @@ export const boxes = mysqlTable("boxes", {
   tagline: varchar("tagline", { length: 60 }), // short handwritten caption on the home page photos, "For him"
   description: text("description"),
   price: int("price").notNull(),
-  priceOnRequest: boolean("price_on_request").notNull().default(false), // shows "Ask for price": WhatsApp only, never in the cart
+  priceOnRequest: boolean("price_on_request").notNull().default(false), // shows "Ask for price": takes a price request, never in the cart
   styleId: int("style_id").references(() => boxStyles.id, { onDelete: "set null" }), // the box it comes in
   compareAtPrice: int("compare_at_price"),
   status: mysqlEnum("status", boxStatus).notNull().default("DRAFT"),
@@ -96,6 +96,7 @@ export const items = mysqlTable("items", {
   image: varchar("image", { length: 255 }),
   category: varchar("category", { length: 60 }),
   blurb: varchar("blurb", { length: 120 }), // one-line detail on builder tiles, "Boxed, in its case"
+  spaces: int("spaces").notNull().default(1), // room it takes in a built box, against builderSizes.capacity
   sortOrder: int("sort_order").notNull().default(0),
 });
 
@@ -103,7 +104,7 @@ export const builderSizes = mysqlTable("builder_sizes", {
   id: int("id").autoincrement().primaryKey(),
   name: varchar("name", { length: 80 }).notNull(),
   description: varchar("description", { length: 255 }),
-  capacity: int("capacity").notNull(), // max number of items
+  capacity: int("capacity").notNull(), // spaces inside; the items' spaces must add up to this or less
   basePrice: int("base_price").notNull(), // the box, wrapping and card
   image: varchar("image", { length: 255 }),
   allowedItems: text("allowed_items"), // comma separated item ids; empty = every builder item
