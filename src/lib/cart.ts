@@ -82,10 +82,10 @@ export async function priceBuilds(raw: NonNullable<CartCookie["builds"]>) {
     const size = sizes.find((x) => x.id === b.s && x.active);
     if (!size) continue;
     const allowed = size.allowedItems ? size.allowedItems.split(",").map(Number) : null;
-    // an item needs a builder price to be bought this way; unpriced ones are quoted on WhatsApp instead
+    // an item needs a builder price to be bought this way; unpriced ones are quoted from an enquiry instead
     const chosen = b.i.map(([id, qty]) => ({ item: items.find((x) => x.id === id), qty })).filter((x) => x.item && x.item.builderEnabled && x.item.builderPrice != null && x.qty > 0 && (!allowed || allowed.includes(x.item.id)));
-    const count = chosen.reduce((n, x) => n + x.qty, 0);
-    if (!count || count > size.capacity) continue;
+    const used = chosen.reduce((n, x) => n + x.qty * x.item!.spaces, 0);
+    if (!used || used > size.capacity) continue;
     const contents = chosen.map((x) => ({ id: x.item!.id, name: x.item!.name, qty: x.qty, price: x.item!.builderPrice ?? 0 }));
     const unit = size.basePrice + contents.reduce((s, x) => s + x.price * x.qty, 0);
     out.push({ key: b.k, size, contents, unit, q: b.q, note: b.m ?? "" });

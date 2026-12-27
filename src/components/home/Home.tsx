@@ -1,6 +1,6 @@
 // The home page: the sections in order. A server component; each section owns its own animation and cleans it up,
 // and HomeShell provides what they share on the client.
-import type { HomeBox, HomeChapter, HomeItem, HomeOccasion, HomeStyle } from "@/lib/home-data";
+import type { HomeBox, HomeChapter, HomeItem, HomeOccasion, HomeSize, HomeStyle } from "@/lib/home-data";
 import { Abroad } from "./Abroad";
 import { Builder } from "./Builder";
 import { Collection } from "./Collection";
@@ -16,7 +16,7 @@ export type HomeProps = {
   proof: string; areas: string[]; quotes: { text: string; by: string }[]; abroad: boolean; fromPrice: string | null;
   hero: [HeroCard, HeroCard, HeroCard];
   chapters: HomeChapter[]; shelved: HomeBox[]; boxes: HomeBox[]; occasions: HomeOccasion[]; occasionNames: string[];
-  items: HomeItem[]; styles: HomeStyle[]; starter: number[];
+  items: HomeItem[]; styles: HomeStyle[]; sizes: HomeSize[]; starter: number[];
 };
 
 export function Home(p: HomeProps) {
@@ -28,7 +28,7 @@ export function Home(p: HomeProps) {
       <Hero cards={p.hero} proof={p.proof} fromPrice={p.fromPrice} next={p.occasions[0] ? { name: p.occasions[0].name, when: p.occasions[0].when } : null} />
       <Unbox />
       {hasShelf && <Collection chapters={p.chapters} boxes={p.shelved} />}
-      <Builder styles={p.styles} items={p.items} occasions={p.occasionNames} boxes={p.boxes} starter={p.starter} wa={p.wa} waDisplay={p.waDisplay} />
+      <Builder styles={p.styles} sizes={p.sizes} items={p.items} occasions={p.occasionNames} boxes={p.boxes} starter={p.starter} />
       {hasYear && <YearDial occasions={p.occasions} boxes={p.boxes} today={p.today} />}
       {p.abroad && <Abroad wa={p.wa} />}
       <Journey wa={p.wa} waDisplay={p.waDisplay} instagram={p.instagram} igHandle={p.igHandle} facebook={p.facebook} hours={p.hours} payLine={p.payLine} proof={p.proof} areas={p.areas} quotes={p.quotes} />

@@ -1,46 +1,28 @@
 "use client";
 import { useState } from "react";
-import { MessageCircle } from "lucide-react";
 import { DeliveryPicker } from "./DeliveryPicker";
+import { PriceRequest } from "./PriceRequest";
 import { addToCart } from "@/app/actions/cart";
 
 type Zone = { id: number; name: string; cities: string; fee: number };
 type AddOn = { id: number; name: string; price: number };
 
-export function BuyPanel({ box, zones, addOns, whatsapp }: {
+export function BuyPanel({ box, zones, addOns }: {
   box: { id: number; name: string; code: string | null; price: number; priceOnRequest?: boolean; leadDays: number; sameDay: boolean; soldOut: boolean };
-  zones: Zone[]; addOns: AddOn[]; whatsapp: string;
+  zones: Zone[]; addOns: AddOn[];
 }) {
   const [qty, setQty] = useState(1);
   const [picked, setPicked] = useState<number[]>([]);
-  const [d, setD] = useState<{ date?: string; slot?: string; city?: string }>({});
   const extras = addOns.filter((a) => picked.includes(a.id));
   const total = box.price * qty + extras.reduce((s, a) => s + a.price, 0);
 
-  const waText = [
-    `Hi Boxtop, I'd like to order:`,
-    `${qty} × ${box.name}${box.code ? ` (${box.code})` : ""}, Rs ${(box.price * qty).toLocaleString("en-US")}`,
-    ...extras.map((a) => `+ ${a.name}, Rs ${a.price.toLocaleString("en-US")}`),
-    d.city ? `Delivery to ${d.city}${d.date ? ` on ${d.date}` : ""}${d.slot ? `, ${d.slot}` : ""}` : "",
-  ].filter(Boolean).join("\n");
-  const waTo = (text: string) => (whatsapp ? `https://wa.me/${whatsapp.replace(/\D/g, "").replace(/^0/, "94")}?text=${encodeURIComponent(text)}` : "");
-  const wa = waTo(waText);
-
-  // A box sold on request has no price to put in a cart: it is ordered by message.
-  if (box.priceOnRequest) {
-    const ask = waTo(`Hi Boxtop, could I get the price for ${box.name}${box.code ? ` (${box.code})` : ""}? I'd like it delivered to …`);
-    return (
-      <div className="space-y-3">
-        <p className="text-sm text-ink-muted">This box is priced when you order, because what goes in it changes with the season. Message us and we&apos;ll reply with today&apos;s price and the earliest delivery day.</p>
-        <a href={ask || "/contact"} target="_blank" rel="noopener" className="btn btn-wa w-full"><MessageCircle size={18} strokeWidth={1.75} /> Ask for the price on WhatsApp</a>
-      </div>
-    );
-  }
+  // A box sold on request has no price to put in a cart: the request is saved for the owner to price.
+  if (box.priceOnRequest) return <PriceRequest box={box} />;
 
   return (
     <form action={addToCart} className="space-y-5">
       <input type="hidden" name="boxId" value={box.id} />
-      <DeliveryPicker zones={zones} lead={box.leadDays} sameDay={box.sameDay} onChange={setD} />
+      <DeliveryPicker zones={zones} lead={box.leadDays} sameDay={box.sameDay} />
 
       {addOns.length > 0 && (
         <fieldset>
@@ -67,14 +49,7 @@ export function BuyPanel({ box, zones, addOns, whatsapp }: {
         <span className="price ml-auto">Rs {total.toLocaleString("en-US")}</span>
       </div>
 
-      <div className="grid gap-2 sm:grid-cols-2">
-        <button className="btn-primary" disabled={box.soldOut}>{box.soldOut ? "Sold out" : "Add to cart"}</button>
-        {wa && (
-          <a href={wa} target="_blank" rel="noopener" className="btn btn-wa">
-            <MessageCircle size={18} strokeWidth={1.75} /> Order on WhatsApp
-          </a>
-        )}
-      </div>
+      <button className="btn-primary w-full" disabled={box.soldOut}>{box.soldOut ? "Sold out" : "Add to cart"}</button>
     </form>
   );
 }

@@ -68,6 +68,7 @@ export async function saveNotifications(_: SState, fd: FormData): Promise<SState
   const s = await getSettings();
   const n = structuredClone(s.notifications);
   n.ownerEmail = str(fd, "ownerEmail"); n.ownerPhone = str(fd, "ownerPhone");
+  for (const c of CHANNELS) n.ownerChannels[c] = on(fd, `ownerOn.${c}`);
   for (const ev of Object.keys(EVENTS) as NotifyEvent[]) {
     n.events[ev] = {
       owner: CHANNELS.filter((c) => on(fd, `${ev}.owner.${c}`)) as Channel[],
@@ -79,6 +80,7 @@ export async function saveNotifications(_: SState, fd: FormData): Promise<SState
   const keep = (k: string, old: string) => (str(fd, k) === "••••••" ? old : str(fd, k));
   n.email = { host: str(fd, "smtpHost"), port: num(fd, "smtpPort") || 465, user: str(fd, "smtpUser"), pass: keep("smtpPass", s.notifications.email.pass), from: str(fd, "smtpFrom") };
   n.sms = { provider: (str(fd, "smsProvider") || "none") as "none", userId: str(fd, "smsUserId"), apiKey: keep("smsApiKey", s.notifications.sms.apiKey), senderId: str(fd, "smsSenderId") };
+  n.whatsapp = { cloudApiToken: keep("waToken", s.notifications.whatsapp.cloudApiToken), phoneNumberId: str(fd, "waPhoneNumberId"), template: str(fd, "waTemplate"), language: str(fd, "waLanguage") || "en" };
   await saveSetting("notifications", n);
   return { ok: Date.now() };
 }

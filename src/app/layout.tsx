@@ -12,7 +12,7 @@ const caveat = Caveat({ subsets: ["latin"], variable: "--font-caveat", display: 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://box-top.lk"),
   title: { default: "Boxtop · Gift boxes delivered across Sri Lanka", template: "%s · Boxtop" },
-  description: "Boxtop curates gift boxes in Sri Lanka from trusted brands and small makers, packed by hand in Piliyandala, Colombo. Tweak any box, order online or on WhatsApp, from Sri Lanka or abroad.",
+  description: "Boxtop curates gift boxes in Sri Lanka from trusted brands and small makers, packed by hand in Piliyandala, Colombo. Tweak any box, order online, from Sri Lanka or abroad.",
   manifest: "/manifest.webmanifest",
   openGraph: { siteName: "Boxtop", images: ["/brand/logo-512.png"] },
   ...(process.env.NEXT_PUBLIC_NOINDEX === "1" ? { robots: { index: false, follow: false, googleBot: { index: false, follow: false } } } : {}),

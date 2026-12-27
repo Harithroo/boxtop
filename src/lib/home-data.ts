@@ -16,11 +16,12 @@ export type HomeBox = {
   img: string | null; alt: string;
   chapter: string | null; // the home shelf it hangs on (a collection slug)
   who: "Her" | "Him" | "Them"; occasion: string; styleId: number | null; // what the builder starts from
-  items: number[]; // builder item ids, in the order they were listed
+  items: number[]; // builder item ids, in the order they were listed; an id appears once per piece
 };
 export type HomeChapter = { slug: string; name: string; href: string; count: number };
-export type HomeItem = { id: number; name: string; group: string; blurb: string; img: string | null };
+export type HomeItem = { id: number; name: string; group: string; blurb: string; img: string | null; spaces: number };
 export type HomeStyle = { id: number; name: string; outer: string; inner: string };
+export type HomeSize = { id: number; name: string; capacity: number; allowed: number[] | null };
 export type HomeOccasion = {
   id: number; slug: string; name: string; short: string; href: string;
   date: string; days: number; when: string; dateText: string; dateShort: string;
@@ -45,7 +46,7 @@ export const getSiteData = cache(async (): Promise<SiteData> => {
     loadBoxes(eq(schema.boxes.status, "ACTIVE"), [asc(schema.boxes.sortOrder), asc(schema.boxes.id)]),
     db.select().from(schema.collections).orderBy(asc(schema.collections.sortOrder), asc(schema.collections.id)),
     db.select().from(schema.boxCollections),
-    db.select({ boxId: schema.boxContents.boxId, itemId: schema.boxContents.itemId })
+    db.select({ boxId: schema.boxContents.boxId, itemId: schema.boxContents.itemId, quantity: schema.boxContents.quantity })
       .from(schema.boxContents)
       .innerJoin(schema.items, eq(schema.items.id, schema.boxContents.itemId))
       .where(eq(schema.items.builderEnabled, true))
@@ -73,7 +74,7 @@ export const getSiteData = cache(async (): Promise<SiteData> => {
       who: slugs.has("her") && !slugs.has("him") ? "Her" : slugs.has("him") && !slugs.has("her") ? "Him" : "Them",
       occasion: occ ? label(occ) : "Just because",
       styleId: b.styleId,
-      items: contents.filter((c) => c.boxId === b.id).map((c) => c.itemId),
+      items: contents.filter((c) => c.boxId === b.id).flatMap((c) => Array<number>(Math.max(1, c.quantity)).fill(c.itemId)),
     };
   });
 
@@ -112,7 +113,7 @@ export const getSiteData = cache(async (): Promise<SiteData> => {
   const announcements = [
     next ? `Next up: ${next.name} · ${next.when.toLowerCase()}` : "Gift boxes, packed by hand",
     ...s.store.announcement.split(/\r?\n/).map((l) => l.trim()).filter(Boolean),
-    wa ? `Order on WhatsApp · ${waDisplay}` : "",
+    wa ? `Chat with us on WhatsApp · ${waDisplay}` : "",
     payLine,
     s.home.abroad ? "Sending from abroad? We time it to Sri Lanka" : "",
   ].filter(Boolean);
@@ -131,13 +132,15 @@ export const getSiteData = cache(async (): Promise<SiteData> => {
 });
 
 /** The builder's shelves: what can go in a box, and the boxes it can go in. */
-export const getBuilderData = cache(async (): Promise<{ items: HomeItem[]; styles: HomeStyle[] }> => {
-  const [items, styles] = await Promise.all([
+export const getBuilderData = cache(async (): Promise<{ items: HomeItem[]; styles: HomeStyle[]; sizes: HomeSize[] }> => {
+  const [items, styles, sizes] = await Promise.all([
     db.select().from(schema.items).where(eq(schema.items.builderEnabled, true)).orderBy(asc(schema.items.sortOrder), asc(schema.items.name)),
     db.select().from(schema.boxStyles).where(eq(schema.boxStyles.active, true)).orderBy(asc(schema.boxStyles.sortOrder), asc(schema.boxStyles.id)),
+    db.select().from(schema.builderSizes).where(eq(schema.builderSizes.active, true)).orderBy(asc(schema.builderSizes.capacity), asc(schema.builderSizes.sortOrder)),
   ]);
   return {
-    items: items.map((i) => ({ id: i.id, name: i.name, group: i.category || "More", blurb: i.blurb || i.size || "", img: i.image })),
+    items: items.map((i) => ({ id: i.id, name: i.name, group: i.category || "More", blurb: i.blurb || i.size || "", img: i.image, spaces: i.spaces })),
     styles: styles.map((x) => ({ id: x.id, name: x.name, outer: x.outer, inner: x.inner })),
+    sizes: sizes.map((x) => ({ id: x.id, name: x.name, capacity: x.capacity, allowed: x.allowedItems ? x.allowedItems.split(",").map(Number).filter(Boolean) : null })),
   };
 });

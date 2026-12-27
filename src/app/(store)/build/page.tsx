@@ -30,20 +30,19 @@ export default async function Build() {
         <div className="mt-8">
           <Builder
             sizes={sizes.map((s) => ({ id: s.id, name: s.name, description: s.description, capacity: s.capacity, basePrice: s.basePrice, image: s.image, allowed: s.allowedItems ? s.allowedItems.split(",").map(Number).filter(Boolean) : null }))}
-            items={priced.map(({ i, maker }) => ({ id: i.id, name: i.name, size: i.blurb ?? i.size, price: i.builderPrice ?? 0, image: i.image, category: i.category, stock: i.stock, maker }))}
+            items={priced.map(({ i, maker }) => ({ id: i.id, name: i.name, size: i.blurb ?? i.size, price: i.builderPrice ?? 0, spaces: i.spaces, image: i.image, category: i.category, stock: i.stock, maker }))}
           />
         </div>
       </div>
     );
   }
 
-  // Otherwise the same builder as the home page: it ends in a WhatsApp message asking for a quote.
+  // Otherwise the same builder as the home page: it ends in a quote request saved under Enquiries.
   return (
     <div className="home">
       <QuoteBuilder
-        styles={builder.styles} items={builder.items} occasions={site.occasionNames} boxes={site.boxes}
+        styles={builder.styles} sizes={builder.sizes} items={builder.items} occasions={site.occasionNames} boxes={site.boxes}
         starter={STARTER.map((name) => builder.items.find((i) => i.name === name)?.id).filter((id): id is number => id !== undefined)}
-        wa={site.wa} waDisplay={site.waDisplay}
       />
     </div>
   );

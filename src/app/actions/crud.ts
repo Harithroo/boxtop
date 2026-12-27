@@ -54,6 +54,8 @@ export async function saveRow(_: CrudState, fd: FormData): Promise<CrudState> {
   if ("capacity" in values && values.capacity == null) values.capacity = 20;
   if ("leadDays" in values && values.leadDays == null) values.leadDays = 0;
   if ("minSpend" in values && values.minSpend == null) values.minSpend = 0;
+  if (entity === "items" && !(Number(values.spaces) >= 1)) return { error: "An item takes at least 1 space." };
+  if (entity === "builderSizes" && !(Number(values.capacity) >= 1)) return { error: "A box needs at least 1 space inside." };
   const id = Number(fd.get("_id")) || 0;
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any

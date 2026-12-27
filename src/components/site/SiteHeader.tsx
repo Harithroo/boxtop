@@ -180,7 +180,7 @@ export function SiteHeader({ nav }: { nav: NavData }) {
               <ShoppingBag strokeWidth={1.8} />{nav.cartCount > 0 && <b className="hd-count">{nav.cartCount}</b>}
             </Link>
             {/* the word is hidden on narrow phones, so the name is given here */}
-            <a className="hd-wa" href={waHref} target="_blank" rel="noopener" aria-label="Order on WhatsApp"><WaIcon /><span>Order</span></a>
+            <a className="hd-wa" href={waHref} target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp"><WaIcon /><span>Chat</span></a>
             <button type="button" className="hd-burger" id="burger" ref={burger} aria-expanded={menuOn} aria-controls="menuOv" aria-label={menuOn ? "Close menu" : "Open menu"}
               onClick={() => setMenu(!menuRef.current)}><i /><i /></button>
           </div>

@@ -54,7 +54,7 @@ export async function Journey({ wa, waDisplay, instagram, igHandle, facebook, ho
       </div>
 
       <div className="journey" id="journey">
-        {step(0, "Pending", "Message us", "Pick a box from this page, or describe your own on WhatsApp. Tell us who it's for, your budget and the day it should arrive.", waDisplay ? `WhatsApp · ${waDisplay}` : "WhatsApp", drawn(SCENE_MESSAGE))}
+        {step(0, "Pending", "Choose your box", "Order a box from this page, or build your own and ask for a quote. Questions first? Chat with us on WhatsApp.", waDisplay ? `Chat with us · ${waDisplay}` : "Chat with us", drawn(SCENE_MESSAGE))}
         {step(1, "Confirmed", "Pay your way", `${payLine === "Cash on delivery or bank transfer" ? "Cash on delivery, or a bank transfer with a photo of the slip." : `${payLine}.`} We confirm the price and the delivery day before anything is packed.`, payLine.replace(" or ", " · ").replace(/· b/, "· B"), drawn(SCENE_PAY))}
         {step(2, "Packed", "Packed by hand", "Every item goes in by hand, swaps included. The card gets written, the lid goes on and the ribbon gets tied.", "The café box, from our Instagram",
           <div className="jr-scene pack" role="img" aria-label="Items from a real BOXTOP photo dropping into the box, then a ribbon tied across it">
@@ -92,9 +92,9 @@ export async function Journey({ wa, waDisplay, instagram, igHandle, facebook, ho
         <div className="or-copy">
           <p className="eyebrow">Order</p>
           <h2>Tied, tagged, <em>on its way</em></h2>
-          <p>Pick a box above or build your own, then message us. We&apos;ll confirm the price and the delivery day before anything is packed.</p>
+          <p>Order a box above, or build your own and ask for a quote. Questions? Chat with us on WhatsApp. We&apos;ll confirm the price and the delivery day before anything is packed.</p>
           <div className="or-cta">
-            <a className="btn btn-ribbon" href={waHref} target="_blank" rel="noopener">Order on WhatsApp</a>
+            <a className="btn btn-ribbon" href={waHref} target="_blank" rel="noopener">Chat with us</a>
             <JumpLink className="btn btn-ghost" to="build">Build a box first</JumpLink>
           </div>
           {notes.length > 0 && (

@@ -366,7 +366,7 @@ export function SiteFooter({ data }: { data: FooterData }) {
         <h3>help<Wave /></h3>
         <ul>{helpLinks.map((l) => <li key={l.href}><Link href={l.href} onClick={l.id ? sec(l.id) : undefined}>{l.label}</Link></li>)}</ul>
         {/* named like the header's button: both go to the same WhatsApp chat */}
-        <a className="tpf-big" href={wa()} target="_blank" rel="noopener" aria-label="Order on WhatsApp">order.</a>
+        <a className="tpf-big" href={wa()} target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp">chat.</a>
       </nav>
 
       <button type="button" className="tpf-pin" ref={pin} data-pin="idle" aria-label="Pull the pin: tear a new edge" title="Pull the pin">

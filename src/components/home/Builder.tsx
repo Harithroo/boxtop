@@ -1,55 +1,68 @@
 "use client";
 // Build a box: pick the box, who it's for, the occasion and a budget, then tap what goes inside. Each item flies
-// from its tile into the box, the lid closes with a bow, and the whole thing becomes a WhatsApp message asking
-// Boxtop for a quote. Nothing is sent until the customer presses send in WhatsApp.
+// from its tile into the box, the lid closes with a bow, and the whole thing becomes a quote request
+// saved in the back office (Enquiries), which alerts the owner.
 import "./register";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { useGSAPLater } from "./register";
+import { submitEnquiry, type EnquiryState } from "@/app/actions/enquiry";
 import { nearBudget } from "@/lib/budget-match";
 import { rs } from "@/lib/format";
 import { homeBus } from "@/lib/home-bus";
-import type { HomeBox, HomeItem, HomeStyle } from "@/lib/home-data";
-import { Bow, WaIcon } from "@/components/site/icons";
+import { sizeFor, spacesText, usedSpaces } from "@/lib/spaces";
+import type { HomeBox, HomeItem, HomeSize, HomeStyle } from "@/lib/home-data";
+import { Bow } from "@/components/site/icons";
 import { reducedMotion, scrollToEl } from "@/components/site/scroll";
 import { useSiteTheme } from "@/components/SiteTheme";
+import { SpaceBar } from "@/components/SpaceBar";
 import { Pic } from "@/components/Pic";
 import { itemSources } from "@/lib/srcset";
 
 type Props = {
-  styles: HomeStyle[]; items: HomeItem[]; occasions: string[]; boxes: HomeBox[];
-  starter: number[]; wa: string; waDisplay: string;
+  styles: HomeStyle[]; sizes: HomeSize[]; items: HomeItem[]; occasions: string[]; boxes: HomeBox[];
+  starter: number[];
 };
 
 const WHO = ["Her", "Him", "Them"] as const;
 const DEFAULT_NOTE = "Happy birthday! Hope this makes you smile.";
+const MAX_EACH = 20; // of one item, when no box size sets a limit
 const MIN = 2500, MAX = 15000;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
-/** Where the nth item sits on the box floor: four across, three rows, then a second layer nudged over. */
+/** Where the nth item sits on the box floor: four across, three rows, then more layers, each nudged over. */
 const slot = (n: number) => {
-  const layer = Math.floor(n / 12), j = n % 12, col = j % 4, row = Math.floor(j / 4);
+  const layer = Math.floor(n / 12) % 3, j = n % 12, col = j % 4, row = Math.floor(j / 4);
   return { left: 2.5 + col * 24.6 + layer * 6, top: 4 + row * 32 + layer * 7 };
 };
 const onScreen = (el: Element) => { const r = el.getBoundingClientRect(); return r.bottom > 60 && r.top < window.innerHeight - 40; };
 
-export function Builder({ styles, items, occasions, boxes, starter, wa, waDisplay }: Props) {
+export function Builder({ styles, sizes, items, occasions, boxes, starter }: Props) {
   const dark = useSiteTheme() === "dark";
   const root = useRef<HTMLElement>(null);
   const [styleId, setStyleId] = useState(styles[0]?.id ?? 0);
+  const [sizeId, setSizeId] = useState(sizes[Math.floor((sizes.length - 1) / 2)]?.id ?? 0); // start on the middle size
   const [who, setWho] = useState<string>("Her");
   const [occ, setOcc] = useState(occasions.includes("Birthday") ? "Birthday" : occasions[0] ?? "");
   const [budget, setBudget] = useState(6000);
-  const [picked, setPicked] = useState<number[]>(starter);
+  const [picked, setPicked] = useState<number[]>(starter); // an id appears once per piece
   const [note, setNote] = useState(DEFAULT_NOTE);
   const [wrapped, setWrappedState] = useState(false);
   const [hl, setHl] = useState(false);
   const [sent, setSent] = useState(false);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [sentMsg, setSentMsg] = useState(""); // the message as last sent: change anything and it can go again
   const [status, setStatus] = useState("");
   const [custom, setCustom] = useState<string | null>(null); // the message, once the customer has edited it by hand
   const [copied, setCopied] = useState<"" | "ok" | "no">("");
   const [seen, setSeen] = useState({ inside: false, box: false });
   const [narrow, setNarrow] = useState(false);
+  const [req, sendReq, sending] = useActionState<EnquiryState, FormData>(async (prev, fd) => {
+    const r = await submitEnquiry(prev, fd).catch(() => ({ error: "That didn't send. Check your connection and try again." }));
+    if ("ok" in r && r.ok) { setSent(true); setSentMsg(String(fd.get("message") ?? "").replace(/\r\n/g, "\n")); setStatus("Sent to BOXTOP. We'll reply with a price."); }
+    return r;
+  }, {});
 
   // the animated box is driven by hand; these mirror state for its callbacks
   const pickedRef = useRef(picked);
@@ -61,18 +74,28 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
 
   const style = styles.find((s) => s.id === styleId) ?? styles[0];
   const byId = useMemo(() => new Map(items.map((it) => [it.id, it])), [items]);
+  const spacesOf = (id: number) => byId.get(id)?.spaces ?? 1;
+  const size = sizes.find((s) => s.id === sizeId); // none set up in the admin: no limit and no bar
+  const used = usedSpaces(picked, spacesOf);
+  const free = size ? size.capacity - used : Infinity;
+  const over = free < 0;
+  const allowed = (id: number) => !size?.allowed || size.allowed.includes(id);
+  const wrongSize = [...new Set(picked)].filter((id) => !allowed(id)).map((id) => byId.get(id)?.name).filter(Boolean);
+  const ready = !over && !wrongSize.length;
   const groups = useMemo(() => [...new Set(items.map((it) => it.group))], [items]);
   const near = useMemo(() => nearBudget(budget, boxes).slice(0, 4), [budget, boxes]);
 
+  const sizeLine = size ? `, ${size.name} (${used} of ${size.capacity} spaces used)` : "";
   const built = useMemo(() => {
-    const lines = ["Hi BOXTOP! I'd like a custom gift box.", "", `Box: ${style?.name ?? "any"}`, `For: ${who} · ${occ}`, `Budget: around ${rs(budget)}`,
-      `Inside: ${picked.length ? picked.map((id) => byId.get(id)?.name).filter(Boolean).join(", ") : "surprise me"}`];
+    const inside = [...new Set(picked)].map((id) => { const q = picked.filter((x) => x === id).length; return `${q > 1 ? `${q} × ` : ""}${byId.get(id)?.name ?? ""}`; });
+    const lines = ["Hi BOXTOP! I'd like a custom gift box.", "", `Box: ${style?.name ?? "any"}${sizeLine}`, `For: ${who} · ${occ}`, `Budget: around ${rs(budget)}`,
+      `Inside: ${inside.length ? inside.join(", ") : "surprise me"}`];
     if (note.trim()) lines.push(`Card note: "${note.trim()}"`);
     lines.push("", "Could you send me a quote and a delivery date?");
     return lines.join("\n");
-  }, [style, who, occ, budget, picked, note, byId]);
+  }, [style, sizeLine, who, occ, budget, picked, note, byId]);
   const msg = custom ?? built;
-  const waHref = wa ? `https://wa.me/${wa}?text=${encodeURIComponent(msg)}` : "/contact";
+  const done = !!req.ok && sentMsg === msg;
 
   const setWrapped = (on: boolean) => {
     wrappedRef.current = on;
@@ -89,12 +112,25 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
     scrollToEl(box, -Math.max(90, (window.innerHeight - r.height) / 2));
     window.setTimeout(() => { try { root.current?.querySelector<HTMLTextAreaElement>("#msgOut")?.focus({ preventScroll: true }); } catch {} }, reducedMotion() ? 50 : 1300);
   };
-  const toggleItem = (id: number, from: Element) => {
+  const addItem = (id: number, from: Element | null) => {
+    const now = pickedRef.current; // not state: two quick taps land before a render
+    if (size && usedSpaces(now, spacesOf) + spacesOf(id) > size.capacity) return;
+    if (now.filter((x) => x === id).length >= MAX_EACH) return;
     if (wrappedRef.current) setWrapped(false);
-    const has = pickedRef.current.includes(id);
-    const next = has ? pickedRef.current.filter((x) => x !== id) : [...pickedRef.current, id];
-    pickedRef.current = next; setPicked(next);
-    if (has) api.current.remove(id); else api.current.add(id, from);
+    pickedRef.current = [...now, id]; setPicked(pickedRef.current);
+    api.current.add(id, from);
+  };
+  const removeItem = (id: number) => {
+    const at = pickedRef.current.lastIndexOf(id);
+    if (at < 0) return;
+    if (wrappedRef.current) setWrapped(false);
+    pickedRef.current = pickedRef.current.filter((_, n) => n !== at); setPicked(pickedRef.current);
+    api.current.remove(id);
+  };
+  /* everything stays packed when the box changes; if it no longer fits, the bar says so and sending waits */
+  const chooseSize = (s: HomeSize) => {
+    setSizeId(s.id);
+    if (wrappedRef.current && usedSpaces(pickedRef.current, spacesOf) > s.capacity) setWrapped(false);
   };
   const applyPreset = (boxId: number) => {
     const p = boxes.find((b) => b.id === boxId); if (!p) return;
@@ -106,6 +142,8 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
     api.current.clear();
     const list = p.items.filter((id) => byId.has(id));
     pickedRef.current = list; setPicked(list); setCustom(null);
+    const fits = sizeFor(sizes.filter((s) => !s.allowed || list.every((id) => s.allowed!.includes(id))), usedSpaces(list, spacesOf));
+    if (fits) setSizeId(fits.id);
     scrollToEl(root.current);
     // let the page arrive, then drop the items in one after another
     window.setTimeout(() => list.forEach((id, n) => window.setTimeout(() => {
@@ -119,10 +157,11 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
   useGSAPLater((_, contextSafe) => {
     const el = root.current!, reduce = reducedMotion();
     const bx = el.querySelector<HTMLElement>("#bx")!, floor = el.querySelector<HTMLElement>("#bxFloor")!;
-    const chip = (id: number) => floor.querySelector<HTMLElement>(`.pk[data-item="${id}"]`);
+    // one chip per piece; a chip on its way out no longer counts
+    const chips = (id: number) => floor.querySelectorAll<HTMLElement>(`.pk[data-item="${id}"]:not([data-gone])`);
 
     const layout = contextSafe!((animate: boolean) => {
-      floor.querySelectorAll<HTMLElement>(".pk").forEach((c, n) => {
+      floor.querySelectorAll<HTMLElement>(".pk:not([data-gone])").forEach((c, n) => {
         const p = slot(n);
         if (animate && !reduce) gsap.to(c, { left: p.left + "%", top: p.top + "%", duration: 0.45, ease: "power2.out" });
         else { c.style.left = p.left + "%"; c.style.top = p.top + "%"; }
@@ -130,7 +169,7 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
     });
     const add = contextSafe!((id: number, from?: Element | null, quiet?: boolean) => {
       const it = byId.get(id);
-      if (!it || chip(id)) return;
+      if (!it || chips(id).length >= pickedRef.current.filter((x) => x === id).length) return;
       const c = document.createElement("div");
       c.className = "pk"; c.dataset.item = String(id);
       const im = document.createElement("img"); im.src = it.img ?? "/brand/logo.jpg"; im.alt = it.name; c.appendChild(im);
@@ -162,8 +201,9 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
       }
     });
     const remove = contextSafe!((id: number) => {
-      const c = chip(id);
+      const c = [...chips(id)].at(-1);
       if (!c) return;
+      c.dataset.gone = "1";
       if (!reduce) gsap.to(c, { y: -200, rotation: rnd(-30, 30), opacity: 0, duration: 0.35, ease: "power2.in", onComplete: () => { c.remove(); layout(true); } });
       else { c.remove(); layout(false); }
     });
@@ -234,7 +274,7 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
           <p className="eyebrow">Build a box</p>
           <h2 id="b-title">Pack it your way</h2>
         </div>
-        <p>Pick a box, set a budget and tap what goes in. Watch it land in the box, close the lid, and we turn it into a WhatsApp message so BOXTOP can send you a quote.</p>
+        <p>Pick a box, set a budget and tap what goes in. Watch it land in the box, close the lid, and send it to BOXTOP for a quote.</p>
       </div>
       <div className="b-grid">
         <div className="b-controls">
@@ -250,6 +290,20 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
                 ))}
               </div>
             </fieldset>
+            {size && (
+              <fieldset className="wide">
+                <legend>Box size</legend>
+                <div className="opts">
+                  {sizes.map((s, n) => (
+                    <span className="opt" key={s.id}>
+                      <input type="radio" name="size" id={`size-${n}`} value={s.id} checked={sizeId === s.id} onChange={() => chooseSize(s)} />
+                      <label htmlFor={`size-${n}`}>{s.name} · {spacesText(s.capacity)}</label>
+                    </span>
+                  ))}
+                </div>
+                <SpaceBar className="sp-inline" name={size.name} used={used} capacity={size.capacity} />
+              </fieldset>
+            )}
             <fieldset>
               <legend>Who it&apos;s for</legend>
               <div className="opts">{WHO.map((w, n) => radio("who", w, who, setWho, n))}</div>
@@ -270,24 +324,36 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
           <div className="inside" id="inside">
             <div className="inside-head">
               <h3>What goes inside</h3>
-              <p>Tap to pack it. Tap again to take it out.</p>
+              <p>Tap to pack one, tap again for another.</p>
             </div>
             <div>
               {groups.map((g) => (
                 <div className="it-group" key={g}>
                   <h4>{g}</h4>
                   <div className="items-grid">
-                    {items.filter((it) => it.group === g).map((it) => (
-                      <button className="it" type="button" key={it.id} aria-pressed={picked.includes(it.id)} onClick={(e) => toggleItem(it.id, e.currentTarget)}>
-                        {/* a tile is 110-185px wide depending on how many fit a row; 160 covers most of them */}
-                        <Pic src={it.img ?? "/brand/logo.jpg"} sources={itemSources(it.img)} sizes="(max-width: 899px) 140px, 160px" alt="" width={240} height={240} loading="lazy" />
-                        <b>{it.name}</b><small>{it.blurb}</small>
-                        <span className="add" aria-hidden="true">
-                          <svg className="plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
-                          <svg className="ok" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-                        </span>
-                      </button>
-                    ))}
+                    {items.filter((it) => it.group === g).map((it) => {
+                      const q = picked.filter((x) => x === it.id).length;
+                      const can = allowed(it.id), room = it.spaces <= free && q < MAX_EACH;
+                      return (
+                        <div className={`it${q ? " is-on" : ""}${can && room ? "" : " is-shut"}`} key={it.id}>
+                          {/* a tile is 110-185px wide depending on how many fit a row; 160 covers most of them */}
+                          <Pic src={it.img ?? "/brand/logo.jpg"} sources={itemSources(it.img)} sizes="(max-width: 899px) 140px, 160px" alt="" width={240} height={240} loading="lazy" />
+                          <b>{it.name}</b><small>{it.blurb}</small>
+                          {size && <span className="it-sp">{!can ? `Not in the ${size.name} box` : room || q >= MAX_EACH ? `Takes ${spacesText(it.spaces)}` : `Needs ${it.spaces}, ${Math.max(0, free)} free`}</span>}
+                          {/* the whole tile packs one; the stepper sits on top of it */}
+                          <button className="it-hit" type="button" disabled={!can || !room} aria-label={`Add ${it.name}, takes ${spacesText(it.spaces)}`} onClick={(e) => addItem(it.id, e.currentTarget.parentElement)} />
+                          {q ? (
+                            <span className="qty" role="group" aria-label={`${it.name} in the box`}>
+                              <button type="button" aria-label={`Take out one ${it.name}`} onClick={() => removeItem(it.id)}>−</button>
+                              <output>{q}</output>
+                              <button type="button" aria-label={`Add another ${it.name}`} disabled={!can || !room} onClick={(e) => addItem(it.id, e.currentTarget.closest(".it"))}>+</button>
+                            </span>
+                          ) : (
+                            <span className="add" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg></span>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
               ))}
@@ -295,9 +361,10 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
           </div>
         </div>
         <div className="b-preview" id="bPreview">
+          {size && <SpaceBar name={size.name} used={used} capacity={size.capacity} />}
           <div className={`bx${wrapped ? " is-wrapped" : ""}${sent ? " is-sent" : ""}`} id="bx" style={{ "--bx-out": style?.outer ?? "#22388f", "--bx-in": style?.inner ?? "#c99f72" } as CSSProperties}>
             <p className="bx-count" aria-live="polite"><b>{picked.length}</b> item{picked.length === 1 ? "" : "s"} packed</p>
-            <p className="bx-sent"><WaIcon />Sent to WhatsApp</p>
+            <p className="bx-sent">Sent to BOXTOP</p>
             <div className="bx-floor" id="bxFloor" />
             <p className="bx-empty" style={{ display: picked.length ? "none" : undefined }}>Tap items to pack them in</p>
             <div className="bx-lid" id="bxLid" aria-hidden="true">
@@ -309,20 +376,19 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
               <span className="bx-sticker"><img src="/brand/logo-192.webp" alt="" width={192} height={192} loading="lazy" /></span>
             </div>
           </div>
-          <button className={`lidbtn${!wrapped && picked.length > 0 ? " ready" : ""}`} type="button" aria-pressed={wrapped}
+          <button className={`lidbtn${!wrapped && ready && picked.length > 0 ? " ready" : ""}`} type="button" aria-pressed={wrapped} disabled={!ready}
             onClick={() => {
               if (wrapped) { goMsg(); return; }
               setWrapped(true);
               setStatus("Lid on, ribbon tied. Last step: your message below.");
               sendT.current = window.setTimeout(goMsg, reducedMotion() ? 100 : 1400);
             }}>
-            <WaIcon className="wa" />
             {dark
               ? <Bow className="bow" tails={["#7a0b3b", "#7a0b3b"]} loops="#fff" knot="#ffd2e5" />
               : <Bow className="bow" tails={["#2d1a4a", "#2d1a4a"]} loops="#fff" knot="#cbb7e0" />}
             <span>
-              <span>{wrapped ? "Lid on · check your message ↓" : "Close the lid & tie the ribbon"}</span>
-              <small>{wrapped ? "Take me to the WhatsApp message" : picked.length ? "Then check your message and send it" : "Pack a few things first, or send it as a surprise"}</small>
+              <span>{!ready ? "The lid won't close yet" : wrapped ? "Lid on · check your message ↓" : "Close the lid & tie the ribbon"}</span>
+              <small>{over ? `Free up ${spacesText(-free)}, or pick a bigger box` : wrongSize.length ? "Some items don't go in this size" : wrapped ? "Take me to the message" : picked.length ? "Then check your message and send it" : "Pack a few things first, or send it as a surprise"}</small>
             </span>
           </button>
           <p className="lid-sub">
@@ -337,27 +403,39 @@ export function Builder({ styles, items, occasions, boxes, starter, wa, waDispla
           <textarea id="note" maxLength={140} placeholder="Happy birthday, akka! Love you loads." value={note} onChange={(e) => setNote(e.target.value)} />
           <div className="note-tag" aria-hidden="true">{note.trim() || "Your note shows up here"}</div>
         </div>
-        <div className={`msg${hl ? " is-hl" : ""}`} id="msgBox">
-          {hl && <p className="msg-step"><b>Last step</b> Check your message, change anything you like, then send it.</p>}
+        <form className={`msg${hl ? " is-hl" : ""}`} id="msgBox" action={sendReq}>
+          <input type="hidden" name="kind" value="CUSTOM" />
+          <input type="hidden" name="occasion" value={occ} />
+          <input type="hidden" name="budget" value={`Around ${rs(budget)}`} />
+          <input type="text" name="website" style={{ display: "none" }} tabIndex={-1} autoComplete="off" aria-hidden />
+          {hl && <p className="msg-step"><b>Last step</b> Check your message, add your name and number, then send it.</p>}
           <div className="msg-top">
-            <label className="flabel" htmlFor="msgOut">Your WhatsApp message</label>
+            <label className="flabel" htmlFor="msgOut">Your message</label>
             {custom !== null && <button className="linkbtn" type="button" onClick={() => setCustom(null)}>Rebuild from my box</button>}
           </div>
-          <textarea id="msgOut" rows={9} spellCheck value={msg} onChange={(e) => setCustom(e.target.value)} />
+          <textarea id="msgOut" name="message" rows={9} maxLength={3000} required spellCheck value={msg} onChange={(e) => setCustom(e.target.value)} />
+          <div className="msg-who">
+            <div><label className="flabel" htmlFor="reqName">Your name</label><input id="reqName" name="name" required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></div>
+            <div><label className="flabel" htmlFor="reqPhone">Mobile number</label><input id="reqPhone" name="phone" required inputMode="tel" autoComplete="tel" placeholder="077 123 4567" value={phone} onChange={(e) => setPhone(e.target.value)} /></div>
+          </div>
           <div className="msg-cta">
-            <a className="btn btn-ribbon" id="waLink" href={waHref} target="_blank" rel="noopener"
-              onClick={() => { if (wrapped) { setSent(true); setStatus("Sent to WhatsApp. Press send there to reach BOXTOP."); } }}>Send on WhatsApp</a>
+            <button className="btn btn-ribbon" id="sendReq" disabled={sending || done || !ready}>{sending ? "Sending…" : done ? "Sent" : "Ask for a quote"}</button>
             <button className="btn btn-ghost" type="button" onClick={copy}>{copied === "ok" ? "Copied" : copied === "no" ? "Select and copy above" : "Copy message"}</button>
           </div>
-          <p className="msg-note">Opens WhatsApp with this message{waDisplay ? ` to ${waDisplay}` : ""}. Nothing is sent until you press send there.</p>
-        </div>
+          {over && size && <p className="msg-err" role="status">Your items need {spacesText(used)} and the {size.name} box has {size.capacity}. Take something out or choose a bigger box to send this.</p>}
+          {!!wrongSize.length && size && <p className="msg-err" role="status">{wrongSize.join(", ")} can&apos;t go in the {size.name} box. Take it out or choose another size.</p>}
+          {req.error && <p className="msg-err" role="alert">{req.error}</p>}
+          <p className="msg-note" aria-live="polite">{done ? "Thank you, we've got it. We'll contact you on that number with a price and a delivery date." : "Goes straight to BOXTOP. We'll contact you on this number with a price. You don't pay anything now."}</p>
+        </form>
       </div>
       <div className={`b-tray${showTray ? " show" : ""}`} aria-hidden="true">
         <span className="thumbs">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {picked.slice(-3).map((id) => <img key={id} src={byId.get(id)?.img ?? "/brand/logo.jpg"} alt="" loading="lazy" />)}
+          {[...new Set(picked)].slice(-3).map((id) => <img key={id} src={byId.get(id)?.img ?? "/brand/logo.jpg"} alt="" loading="lazy" />)}
         </span>
-        <span>{picked.length} packed</span>
+        {size
+          ? <span className={`tray-sp${over ? " is-over" : ""}`}>{over ? `${-free} over` : `${used}/${size.capacity} spaces`}<i><i style={{ width: `${Math.min(100, (used / size.capacity) * 100)}%` }} /></i></span>
+          : <span>{picked.length} packed</span>}
         <button type="button" tabIndex={-1} onClick={() => scrollToEl(root.current?.querySelector("#bx"), -90)}>See the box</button>
       </div>
     </section>

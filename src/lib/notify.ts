@@ -91,7 +91,7 @@ export async function notify(event: NotifyEvent, ctx: NotifyContext) {
       if (!to) return;
       jobs.push({ channel: ch.toUpperCase() as "EMAIL", to, subject, body, event, orderId: ctx.orderId });
     };
-    cfg.owner.forEach((ch) => add("owner", ch));
+    cfg.owner.filter((ch) => s.notifications.ownerChannels[ch]).forEach((ch) => add("owner", ch));
     // push is opted into separately on the order page; the others follow the checkout choices
     cfg.customer.filter((ch) => ch === "push" || !ctx.optIns || ctx.optIns.includes(ch)).forEach((ch) => add("customer", ch));
     if (jobs.length) await db.insert(schema.notificationJobs).values(jobs);
@@ -133,17 +133,27 @@ async function sendSms(s: Settings, to: string, body: string) {
   throw new Error("SMS provider is not set up");
 }
 
-async function sendPush(s: Settings, to: string, title: string, body: string) {
+/** Where tapping an owner alert lands in the back office. */
+function adminUrl(event?: string, orderId?: number | null) {
+  if (event === "enquiry_received") return "/admin/enquiries";
+  if (event?.startsWith("quote_")) return "/admin/quotes";
+  if (event?.startsWith("voucher_")) return "/admin/vouchers";
+  if (event === "review_submitted") return "/admin/reviews";
+  return orderId ? `/admin/orders/${orderId}` : "/admin/orders";
+}
+
+async function sendPush(s: Settings, to: string, title: string, body: string, url: string) {
   const p = s.notifications.push;
   if (!p.publicKey || !p.privateKey) throw new Error("Push keys are not set up");
   webpush.setVapidDetails("mailto:" + (s.store.email || "hello@box-top.lk"), p.publicKey, p.privateKey);
   const subs = to === "owner"
     ? await db.select().from(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.audience, "OWNER"))
     : await db.select().from(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.orderId, Number(to.split(":")[1])));
-  if (!subs.length) return; // nobody subscribed: nothing to do
+  // for the owner this is a fault worth showing in the log; a customer simply didn't ask for push
+  if (!subs.length && to === "owner") throw new Error("No device has alerts turned on");
   for (const sub of subs) {
     try {
-      await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys as { p256dh: string; auth: string } }, JSON.stringify({ title, body, url: to === "owner" ? "/admin/orders" : "/track" }));
+      await webpush.sendNotification({ endpoint: sub.endpoint, keys: sub.keys as { p256dh: string; auth: string } }, JSON.stringify({ title, body, url: to === "owner" ? url : "/track" }));
     } catch (e: unknown) {
       const code = (e as { statusCode?: number }).statusCode;
       if (code === 404 || code === 410) await db.delete(schema.pushSubscriptions).where(eq(schema.pushSubscriptions.id, sub.id));
@@ -152,12 +162,37 @@ async function sendPush(s: Settings, to: string, title: string, body: string) {
   }
 }
 
-export async function sendNow(channel: string, to: string, subject: string, body: string) {
+/** Meta rejects template values that contain line breaks, tabs or runs of spaces. */
+const templateValue = (t: string) => t.replace(/\s+/g, " ").trim().slice(0, 900);
+
+/**
+ * WhatsApp Cloud API. Alerts start the conversation, so Meta only accepts an approved template: one with a
+ * single {{1}}, which gets our message text. Meta bills each delivered template to the store's Meta account.
+ */
+async function sendWhatsApp(s: Settings, to: string, body: string) {
+  const w = s.notifications.whatsapp;
+  if (!w.cloudApiToken || !w.phoneNumberId || !w.template) throw new Error("WhatsApp Cloud API is not set up");
+  const r = await fetch(`https://graph.facebook.com/v27.0/${encodeURIComponent(w.phoneNumberId)}/messages`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${w.cloudApiToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messaging_product: "whatsapp", to: lkPhone(to), type: "template",
+      template: { name: w.template, language: { code: w.language || "en" }, components: [{ type: "body", parameters: [{ type: "text", text: templateValue(body) }] }] },
+    }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!r.ok) {
+    const j = (await r.json().catch(() => ({}))) as { error?: { message?: string; code?: number } };
+    throw new Error(`WhatsApp: ${j.error?.message ?? `HTTP ${r.status}`}${j.error?.code ? ` (code ${j.error.code})` : ""}`.slice(0, 300));
+  }
+}
+
+export async function sendNow(channel: string, to: string, subject: string, body: string, about: { event?: string; orderId?: number | null } = {}) {
   const s = await getSettings();
   if (channel === "EMAIL") return sendEmail(s, to, subject, body);
   if (channel === "SMS") return sendSms(s, to, body);
-  if (channel === "PUSH") return sendPush(s, to, subject, body);
-  if (channel === "WHATSAPP") throw new Error("Automatic WhatsApp needs the Cloud API (phase 2). Use the click-to-send button on the order.");
+  if (channel === "PUSH") return sendPush(s, to, subject, body, adminUrl(about.event, about.orderId));
+  if (channel === "WHATSAPP") return sendWhatsApp(s, to, body);
 }
 
 /** Drain the queue. Called by cron every minute. */
@@ -168,7 +203,7 @@ export async function runJobs(limit = 20) {
   let sent = 0, failed = 0;
   for (const j of due) {
     try {
-      await sendNow(j.channel, j.to, j.subject ?? "Boxtop", j.body);
+      await sendNow(j.channel, j.to, j.subject ?? "Boxtop", j.body, j);
       await db.update(schema.notificationJobs).set({ status: "SENT", sentAt: new Date(), attempts: j.attempts + 1, error: null }).where(eq(schema.notificationJobs.id, j.id));
       sent++;
     } catch (e) {
